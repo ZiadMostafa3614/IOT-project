@@ -493,30 +493,50 @@ def edge_alert(name, active, source, msg_on, msg_off, severity):
 \textit{Explanation:} A \texttt{threading.RLock} protects the shared state; \texttt{edge\_alert()} logs when a condition begins or ends so the 30-entry log is not flooded by one message per telemetry packet. Valve/pump commands go to \texttt{gateway/override}, so the gateway (the single controller) executes them and the dashboard can never fight the rule engine.
 
 \subsection{Serverless GitHub Pages Web Client and Broker Bridging (\texttt{index.html})}
-To allow any user (such as instructors or farm operators) to view live Wokwi telemetry and control the nodes without running a local Python server, a standalone static dashboard (\texttt{index.html}) is hosted on \textbf{GitHub Pages} at \url{https://ziadmostafa3614.github.io/IOT-project/} (deployed from the \texttt{main} branch root of \url{https://github.com/ZiadMostafa3614/IOT-project}).
+To allow any user (instructors, farm operators, or teammates) to monitor live Wokwi telemetry and control field actuators from anywhere in the world without running a local Python server, a standalone serverless web client (\texttt{index.html}) is hosted on \textbf{GitHub Pages} at \url{https://ziadmostafa3614.github.io/IOT-project/} (deployed directly from the \texttt{main} branch root of \url{https://github.com/ZiadMostafa3614/IOT-project}).
+
+\paragraph{Why GitHub Pages Requires MQTT over Secure WebSockets (WSS).}
+GitHub Pages is a static HTTPS hosting service: it serves HTML, CSS, and JavaScript files from a global CDN, and cannot run server-side Python code. Furthermore, web browsers cannot open raw TCP sockets (such as MQTT port \texttt{1883}) for security isolation, and any page loaded over \texttt{https://} enforces a strict \emph{mixed-content policy} that blocks unencrypted WebSockets (\texttt{ws://}). To bridge this gap, \texttt{index.html} loads the \texttt{MQTT.js} library in the browser and connects directly to \nolinkurl{wss://broker.hivemq.com:8884/mqtt}, which encapsulates MQTT v3.1.1 frames inside a TLS-encrypted WebSocket tunnel (RFC~6455). Meanwhile, the three Wokwi ESP32 nodes connect to the \emph{exact same} HiveMQ cluster over standard MQTT/TCP on port \texttt{1883} through Wokwi's \texttt{Wokwi-GUEST} virtual Wi-Fi NAT gateway. HiveMQ internally routes all messages on \texttt{smartagri\_elc4015/\#} between TCP (\texttt{1883}) and WSS (\texttt{8884}) clients in real time.
 
 \begin{table}[H]
 \centering
 \small
-\caption{End-to-End Broker Bridging Between Wokwi Nodes and the GitHub Pages Website}
+\caption{End-to-End Protocol Stack and Broker Bridging Between Wokwi Nodes and GitHub Pages}
 \label{tab:github_bridge}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.1cm} L}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.2cm} L}
 \toprule
-\textbf{Endpoint} & \textbf{Host / Network} & \textbf{Protocol \& Port} & \textbf{Role in Live Communication} \\
+\textbf{Endpoint} & \textbf{Host / Network} & \textbf{Protocol Stack \& Port} & \textbf{Role in Live Communication} \\
 \midrule
-Wokwi ESP32 Nodes (1--3) & \texttt{Wokwi-GUEST} virtual Wi-Fi (NAT) & MQTT v3.1.1 over TCP (\texttt{1883}) & Publishes JSON telemetry and LWT \texttt{status}; receives commands via \texttt{PubSubClient}. \\
-Shared Cloud Broker & \texttt{broker.hivemq.com} & TCP \texttt{1883} \& WSS \texttt{8884} & Routes \texttt{smartagri\_elc4015/\#} across TCP and TLS WebSocket clients in real time. \\
-GitHub Pages Website & Static HTTPS CDN (\texttt{github.io}) & MQTT over WSS (\texttt{wss://...:8884/mqtt}) & Browser connects directly via \texttt{MQTT.js} over TLS~1.2+, updates Chart.js \& sends overrides (no local server). \\
+Wokwi ESP32 Nodes (1--3) & \texttt{Wokwi-GUEST} virtual Wi-Fi (NAT) & MQTT v3.1.1 / TCP (\texttt{1883}) & Publishes JSON telemetry and retained LWT \texttt{status}; receives commands via \texttt{PubSubClient}. \\
+Shared Cloud Broker & \texttt{broker.hivemq.com} & TCP \texttt{1883} $\leftrightarrow$ WSS \texttt{8884} & Bridges \texttt{smartagri\_elc4015/\#} across TCP hardware nodes and TLS WebSocket browser clients. \\
+GitHub Pages Website & Static HTTPS CDN (\texttt{github.io}) & MQTT / WebSocket / TLS~1.2+ (\texttt{8884}) & Browser connects directly via \texttt{MQTT.js}, renders Chart.js graphs, tracks 12\,s timeouts \& sends overrides. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\noindent\textbf{How the connection works:}
+\paragraph{Step-by-Step Live Connection Lifecycle.}
 \begin{enumerate}
-    \item \textbf{HTTPS and Secure WebSockets (WSS):} Because GitHub Pages serves \texttt{index.html} over HTTPS, modern browsers block unencrypted \texttt{ws://} or raw TCP connections (mixed-content policy). Therefore, \texttt{index.html} loads \texttt{MQTT.js} and connects to \nolinkurl{wss://broker.hivemq.com:8884/mqtt} over TLS.
-    \item \textbf{Unified Broker Namespace:} Both the Wokwi ESP32 clients (port \texttt{1883}) and the GitHub Pages browser client (port \texttt{8884}) connect to the same HiveMQ broker cluster and share the \texttt{smartagri\_elc4015/\#} topic tree.
-    \item \textbf{Live Telemetry, LWT, and Gateway-Routed Control:} The browser subscribes to \texttt{zoneA/telemetry}, \texttt{zoneB/telemetry}, \texttt{gateway/telemetry}, and the retained LWT \texttt{status} topics, updating KPIs, Chart.js curves, 12\,s offline badges, and edge-triggered logs. Manual button clicks (\texttt{Toggle Valve A}, \texttt{Toggle Main Pump}, \texttt{Switch Mode}, \texttt{Emergency Kill-Switch}) publish JSON payloads directly to \texttt{smartagri\_elc4015/gateway/override}, which the Wokwi Edge Gateway executes immediately.
+    \item \textbf{Static Page Load:} The user opens \url{https://ziadmostafa3614.github.io/IOT-project/} on any PC or smartphone. GitHub Pages delivers \texttt{index.html} over HTTPS, and the browser fetches Bootstrap~5, Chart.js, and \texttt{MQTT.js} from CDN.
+    \item \textbf{TLS + WebSocket Handshake:} The browser generates a unique client identifier (\texttt{Agri-GitHubUI-<hex>}), performs a TLS handshake with \texttt{broker.hivemq.com:8884}, sends an HTTP \texttt{Upgrade: websocket} request to \texttt{/mqtt}, and transmits an MQTT \texttt{CONNECT} packet (\texttt{clean: true}, automatic reconnect every 3\,s).
+    \item \textbf{Topic Subscription \& Retained LWT Replay:} Upon \texttt{CONNACK}, the client subscribes to \texttt{smartagri\_elc4015/\#}. HiveMQ immediately replays any retained Last-Will-and-Testament (\texttt{status}) packets so the dashboard displays current node availability at once.
+    \item \textbf{Real-Time Telemetry Streaming:} Every 4\,s, Node~1 and Node~2 publish JSON payloads to port \texttt{1883}; HiveMQ forwards those packets over port \texttt{8884} to the browser. JavaScript updates the KPI cards, appends to the 40-sample Chart.js rolling window, and logs edge-triggered alerts (such as dry soil $<35\%$, tank $<15\%$, rain detection, or sensor faults).
+    \item \textbf{Online/Offline Supervision:} A 2\,s timer checks both the LWT flag (\texttt{status\_online}) and freshness (\texttt{Date.now() - last\_seen < 12000\,ms}). If a Wokwi node stops or drops Wi-Fi, its badge switches to red \texttt{Offline}.
+    \item \textbf{Bidirectional Control via Gateway:} Clicking \texttt{Toggle Valve A}, \texttt{Toggle Main Pump}, \texttt{Switch Mode}, or \texttt{Emergency Kill-Switch} publishes JSON commands over WSS (\texttt{8884}) to \texttt{smartagri\_elc4015/gateway/override}. HiveMQ delivers the command over TCP (\texttt{1883}) to Wokwi Node~3 (Edge Gateway), which enforces safety interlocks (e.g.\ low-water lockout) before commanding Node~1 and Node~2.
 \end{enumerate}
+
+\begin{lstlisting}[language=Java]
+// Serverless browser MQTT client in index.html (WSS port 8884)
+const mqttClient = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
+  clientId: 'Agri-GitHubUI-' + Math.random().toString(16).slice(2, 10),
+  clean: true, reconnectPeriod: 3000
+});
+mqttClient.on('connect', () => { mqttClient.subscribe('smartagri_elc4015/#'); });
+function toggleValve() {
+  const next = state.zoneA.valve_state ? 0 : 1;
+  mqttClient.publish('smartagri_elc4015/gateway/override',
+                     JSON.stringify({ mode: 'manual', valve: next }));
+}
+\end{lstlisting}
 
 % ==========================================
 % SECTION 7: SECURITY SERVICES
