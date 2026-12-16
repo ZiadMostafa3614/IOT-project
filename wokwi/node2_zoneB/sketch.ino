@@ -180,10 +180,9 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 
 void maintainWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
-  if (millis() - lastWifiAttempt < 5000 && lastWifiAttempt != 0) return;
+  if (millis() - lastWifiAttempt < 15000 && lastWifiAttempt != 0) return;
   lastWifiAttempt = millis();
   Serial.printf("[Node2-ZoneB] Connecting to WiFi: %s\n", WIFI_SSID);
-  WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
@@ -274,6 +273,7 @@ void setup() {
   pinMode(WARNING_LED, OUTPUT);  digitalWrite(WARNING_LED, LOW);
   dht.begin();
 
+  WiFi.mode(WIFI_STA);
   mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
   mqttClient.setCallback(mqttCallback);
   mqttClient.setBufferSize(512);

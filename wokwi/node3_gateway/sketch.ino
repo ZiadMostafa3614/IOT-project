@@ -266,9 +266,8 @@ void mqttCallback(char *topic, byte *payload, unsigned int length) {
 // --- Connectivity (non-blocking after boot) ---
 void maintainWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
-  if (millis() - lastWifiAttempt < 5000 && lastWifiAttempt != 0) return;
+  if (millis() - lastWifiAttempt < 15000 && lastWifiAttempt != 0) return;
   lastWifiAttempt = millis();
-  WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
