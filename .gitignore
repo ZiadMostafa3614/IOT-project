@@ -8,6 +8,7 @@ venv/
 
 # Local backup folder
 IOT_project_fixed/
+new_figures/
 
 # LaTeX intermediates
 *.aux
