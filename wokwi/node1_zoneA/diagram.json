@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "author": "Smart Agriculture Multi-Node Team",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-dht22", "id": "dht1", "top": -120, "left": -100, "attrs": { "temperature": "25.5", "humidity": "62" } },
+    { "type": "wokwi-potentiometer", "id": "pot_soil", "top": 150, "left": -120, "attrs": { "value": "1200", "label": "Soil Moisture" } },
+    { "type": "wokwi-photoresistor-sensor", "id": "ldr1", "top": -120, "left": 150, "attrs": {} },
+    { "type": "wokwi-led", "id": "led_valve", "top": 150, "left": 150, "attrs": { "color": "green", "label": "Valve A (Active)" } },
+    { "type": "wokwi-resistor", "id": "r_valve", "top": 210, "left": 150, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "dht1:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "dht1:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "dht1:SDA", "esp:15", "gold", [ "v0" ] ],
+
+    [ "pot_soil:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "pot_soil:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "pot_soil:SIG", "esp:34", "blue", [ "v0" ] ],
+
+    [ "ldr1:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "ldr1:GND", "esp:GND.2", "black", [ "v0" ] ],
+    [ "ldr1:AO", "esp:35", "orange", [ "v0" ] ],
+
+    [ "esp:23", "led_valve:A", "green", [ "v0" ] ],
+    [ "led_valve:C", "r_valve:1", "black", [ "v0" ] ],
+    [ "r_valve:2", "esp:GND.2", "black", [ "v0" ] ]
+  ],
+  "dependencies": {}
+}

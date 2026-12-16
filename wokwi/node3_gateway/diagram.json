@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "author": "Smart Agriculture Multi-Node Team",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-lcd1602", "id": "lcd", "top": -160, "left": -20, "attrs": { "pins": "i2c" } },
+    { "type": "wokwi-led", "id": "led_green", "top": 150, "left": -120, "attrs": { "color": "green", "label": "Normal" } },
+    { "type": "wokwi-resistor", "id": "r_green", "top": 210, "left": -120, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_yellow", "top": 150, "left": -40, "attrs": { "color": "yellow", "label": "Irrigating" } },
+    { "type": "wokwi-resistor", "id": "r_yellow", "top": 210, "left": -40, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_red", "top": 150, "left": 40, "attrs": { "color": "red", "label": "Alert" } },
+    { "type": "wokwi-resistor", "id": "r_red", "top": 210, "left": 40, "attrs": { "value": "220" } },
+    { "type": "wokwi-pushbutton", "id": "btn_emerg", "top": 150, "left": 140, "attrs": { "color": "red", "label": "Emergency Stop" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "lcd:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "lcd:VCC", "esp:5V", "red", [ "v0" ] ],
+    [ "lcd:SDA", "esp:21", "blue", [ "v0" ] ],
+    [ "lcd:SCL", "esp:22", "yellow", [ "v0" ] ],
+
+    [ "esp:19", "led_green:A", "green", [ "v0" ] ],
+    [ "led_green:C", "r_green:1", "black", [ "v0" ] ],
+    [ "r_green:2", "esp:GND.1", "black", [ "v0" ] ],
+
+    [ "esp:18", "led_yellow:A", "gold", [ "v0" ] ],
+    [ "led_yellow:C", "r_yellow:1", "black", [ "v0" ] ],
+    [ "r_yellow:2", "esp:GND.1", "black", [ "v0" ] ],
+
+    [ "esp:5", "led_red:A", "red", [ "v0" ] ],
+    [ "led_red:C", "r_red:1", "black", [ "v0" ] ],
+    [ "r_red:2", "esp:GND.2", "black", [ "v0" ] ],
+
+    [ "esp:15", "btn_emerg:2.l", "purple", [ "v0" ] ],
+    [ "btn_emerg:1.l", "esp:GND.2", "black", [ "v0" ] ]
+  ],
+  "dependencies": {}
+}

@@ -1,0 +1,858 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2.5cm,top=2.7cm,bottom=2.7cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,shapes,arrows,arrows.meta,positioning,fit,backgrounds,decorations.pathreplacing,calc}
+\usepackage[plainpages=false,pdfpagelabels]{hyperref}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{english}
+\setotherlanguage{arabic}
+\newfontfamily\arabicfont[Script=Arabic]{Arial}
+\setmainfont{Times New Roman}
+
+\graphicspath{{images/}{logos/}}
+
+% Define Colors
+\definecolor{primary}{RGB}{24, 43, 73}
+\definecolor{secondary}{RGB}{41, 128, 185}
+\definecolor{codebg}{RGB}{248, 249, 250}
+\definecolor{codegreen}{RGB}{46, 125, 50}
+\definecolor{codegray}{RGB}{120, 144, 156}
+\definecolor{codepurple}{RGB}{142, 36, 170}
+
+% Listings Style for Code Snippets
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{codebg},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{secondary}\bfseries,
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+\lstset{style=mystyle}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!80!black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black,
+    pdftitle={Distributed Multi-Node Smart Agriculture and Precision Irrigation System},
+    pdfauthor={Hassan Hamdy, Ziad Mostafa, Nour Haitham}
+}
+
+% Page numbering and header/footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{ELC4015: Internet of Things --- Project Technical Report}}
+\fancyhead[R]{\small\textit{Fall 2026/2027}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% Section formatting
+\titleformat{\section}{\large\bfseries\color{blue!80!black}}{\thesection.}{0.8em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\small\bfseries}{\thesubsubsection}{0.5em}{}
+
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+
+% Helper column type for tabularx
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+% ==========================================
+% TITLE PAGE
+% ==========================================
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+    \centering
+    \vspace*{0.1cm}
+
+    % University and Faculty logos side by side
+    \noindent
+    \begin{minipage}[c]{0.45\textwidth}
+        \flushleft
+        \includegraphics[height=2.3cm]{logos/logo1.jpg}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[c]{0.45\textwidth}
+        \flushright
+        \includegraphics[height=2.3cm]{logos/logo2.jpg}
+    \end{minipage}
+    \vspace{0.4cm}
+
+    {\Large\textbf{CAIRO UNIVERSITY}}\\[0.2cm]
+    {\large\textbf{FACULTY OF ENGINEERING}}\\[0.2cm]
+    {\normalsize\textbf{Electronics and Electrical Communication Engineering Department}}\\[0.15cm]
+    {\normalsize\textbf{4th Year --- First Semester (Academic Year 2026/2027)}}\\[0.9cm]
+
+    \rule{\linewidth}{1.2pt}\\[0.35cm]
+    {\Large\textbf{COURSE: ELC4015 --- SELECTED TOPICS IN COMMUNICATIONS}}\\[0.2cm]
+    {\LARGE\textbf{INTERNET OF THINGS (IoT)}}\\[0.35cm]
+    \rule{\linewidth}{1.2pt}\\[0.9cm]
+
+    {\huge\textbf{COURSE WORK: PROJECT REPORT}}\\[0.4cm]
+    {\Large\textbf{Distributed Multi-Node Smart Agriculture \&}}\\[0.2cm]
+    {\Large\textbf{Precision Irrigation System}}\\[1.1cm]
+
+    \textbf{Submitted to:}\\[0.2cm]
+    {\Large\textbf{Prof.\ Dr.\ Mahmoud El-Hadidi}}\\[1.1cm]
+
+    \textbf{Prepared and Submitted by:}\\[0.3cm]
+    {\small
+    \begin{tabular}{llccc}
+        \toprule
+        \textbf{Student Name} & \textbf{Arabic Name} & \textbf{Sec.} & \textbf{BN} & \textbf{ID} \\
+        \midrule
+        \textbf{Hassan Hamdy Ali Mohamed Ali Dahroug} & \textarabic{حسن حمدى على محمد على دحروج} & 2 & 6 & 9230339 \\
+        \textbf{Ziad Mostafa Abdelaziz Abdelkader}     & \textarabic{زياد مصطفى عبدالعزيز عبدالقادر} & 2 & 24 & 9231055 \\
+        \textbf{Nour Haitham Sayed Mohamed Marei}     & \textarabic{نور هيثم سيد محمد مرعى} & 4 & 27 & 9230961 \\
+        \bottomrule
+    \end{tabular}}\\[1.0cm]
+
+    \vfill
+    {\large\textbf{Submission Date: December 2026}}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+% ==========================================
+% TABLE OF CONTENTS
+% ==========================================
+\newpage
+\pagenumbering{roman}
+\renewcommand{\contentsname}{Table of Contents}
+\tableofcontents
+\newpage
+
+% ==========================================
+% EXECUTIVE SUMMARY
+% ==========================================
+\section*{Executive Summary}
+\addcontentsline{toc}{section}{Executive Summary}
+
+Water scarcity and climate change present serious challenges to modern agriculture. Traditional irrigation methods typically water crops on fixed timers or through manual operation. This wastes up to $50\%$ of the water through evaporation and surface runoff, while running the risk of underwatering or overwatering crops.
+
+This project delivers a complete, practical \textbf{Distributed Multi-Node Smart Agriculture and Precision Irrigation IoT System}. The system uses three independent hardware nodes connected over Wi-Fi and the lightweight MQTT protocol to monitor fields and automate irrigation in real time:
+
+\begin{itemize}
+    \item \textbf{Node 1 (Crop Zone A):} An ESP32 microcontroller reading soil moisture, air temperature, air humidity, and sunlight intensity. It controls a 12\,V drip irrigation solenoid valve.
+    \item \textbf{Node 2 (Water Reservoir \& Weather Station Zone B):} An ESP32 microcontroller using an ultrasonic sensor to monitor the water level in a 200\,cm storage tank, a digital rain sensor, and an ambient weather sensor. It controls the main water feed pump and includes a safety buzzer alarm.
+    \item \textbf{Node 3 (Central Edge Gateway Hub):} An on-site controller with a $16\times2$ I2C LCD screen, status LEDs, and a manual emergency stop button. It runs an automated rule engine that receives data from both field nodes over MQTT, makes real-time decisions, and commands the valve and pump.
+    \item \textbf{Cloud Web Dashboard:} A user-friendly web interface built with Python Flask and Chart.js, showing live telemetry graphs, node status badges, event logs, and manual override switches.
+\end{itemize}
+
+The system has been tested and verified using the \textbf{Wokwi Simulator} \cite{wokwi} (with real cloud MQTT connectivity via \texttt{Wokwi-GUEST}) and a Python-based multi-node simulator. All circuit layouts, sensor datasheets, communication protocols, software modules, security services, and five experimental test cases are documented in this report.
+
+\newpage
+\pagenumbering{arabic}
+
+% ==========================================
+% SECTION 1: FUNCTIONS PERFORMED
+% ==========================================
+\section{Functions to be Performed by the Selected IoT Application}
+
+The system automates farm irrigation and monitors environmental conditions through the following main functions:
+
+\begin{enumerate}
+    \item \textbf{Continuous Soil and Climate Monitoring:} The system measures soil moisture percentage in the crop root zone, ambient temperature, relative humidity, and sunlight levels.
+    \item \textbf{Water Storage Tracking:} An ultrasonic sensor continuously measures the water depth and volume percentage in the main irrigation tank.
+    \item \textbf{Automated Precision Irrigation:} When soil moisture falls below $35\%$, the gateway commands the Zone~A solenoid valve to open and the main water pump to start. Once the soil reaches healthy saturation ($\ge 65\%$), irrigation stops automatically.
+    \item \textbf{Rain Detection Interlock:} If rain is detected, the system immediately cancels and prevents irrigation, saving water and protecting crops from overwatering.
+    \item \textbf{Pump Dry-Run Protection (Low Water Lockout):} If the reservoir water level drops below $15\%$, the system locks out the pump, sounds a buzzer alarm, and lights a red warning LED to protect the pump motor from burning out.
+    \item \textbf{Multi-Node Communication and Local Display:} Field nodes send their readings to the central gateway and cloud over MQTT. The gateway displays the latest data on a $16\times2$ LCD screen on site.
+    \item \textbf{Remote Web Control and Emergency Stop:} Farmers can view live data on a web dashboard from any phone or laptop, manually toggle valves and pumps, or press an emergency stop button.
+\end{enumerate}
+
+% ==========================================
+% SECTION 2: TYPE OF DATA COLLECTED
+% ==========================================
+\section{Type of Data to be Collected}
+
+Table~\ref{tab:data_spec} outlines all data collected across the IoT network, including data types/formats, engineering units, raw sizes in bytes, and reporting frequencies.
+
+\begin{table}[H]
+\centering
+\small
+\caption{System Telemetry and State Data Specification}
+\label{tab:data_spec}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{2.1cm} c c c L}
+\toprule
+\textbf{Parameter} & \textbf{Sensor Source} & \textbf{Data Format} & \textbf{Units} & \textbf{Bytes} & \textbf{Freq.} & \textbf{Normal Range} \\
+\midrule
+Soil Moisture & Capacitive Sensor (ADC) & Floating Point & \% & 4 B & 4 s & $0.0\%$ to $100.0\%$ \\
+Air Temperature & DHT22 (Digital 1-Wire) & Floating Point & $^\circ$C & 4 B & 4 s & $-40.0$ to $+80.0^\circ$C \\
+Air Humidity & DHT22 (Digital 1-Wire) & Floating Point & \%RH & 4 B & 4 s & $0.0\%$ to $100.0\%$ \\
+Sunlight & Photoresistor LDR (ADC) & Integer & Lux & 2 B & 4 s & $0$ to $1,200$ Lux \\
+Valve A State & Relay Output Signal & Boolean / Int & 0 / 1 & 1 B & 4 s & 0 = Closed, 1 = Open \\
+Battery Level & Voltage Divider (ADC) & Floating Point & V & 4 B & 60 s & $3.00$ to $4.20$ V \\
+Reservoir Level & HC-SR04 Ultrasonic & Floating Point & \% & 4 B & 4 s & $0.0\%$ to $100.0\%$ \\
+Water Depth & HC-SR04 Echo Timing & Floating Point & cm & 4 B & 4 s & $0.0$ to $200.0$ cm \\
+Rain Detected & Rain Sensor Plate & Boolean / Int & 0 / 1 & 1 B & 4 s & 0 = Dry, 1 = Rain \\
+Pump State & Relay Output Signal & Boolean / Int & 0 / 1 & 1 B & 4 s & 0 = OFF, 1 = ON \\
+Low Water Alarm & Software Comparator & Boolean / Int & 0 / 1 & 1 B & 4 s & 0 = Safe, 1 = Alarm \\
+Gateway Uptime & ESP32 \texttt{millis()} Timer & Unsigned Long & sec & 4 B & 5 s & Incremental seconds \\
+Emergency Stop & Pushbutton Switch & Boolean / Int & 0 / 1 & 1 B & 5 s & 0 = Normal, 1 = Halted \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Data Format and Network Bandwidth}
+Telemetry is serialized into lightweight JSON strings. A sample packet published by Node~1 is:
+\begin{lstlisting}
+{"node_id":"ZONE_A","temperature_c":25.5,"humidity_pct":62.0,"soil_moisture_pct":32.4,
+ "light_pct":75.0,"estimated_lux":900,"valve_state":1,"battery_volts":3.95,"timestamp_ms":10452}
+\end{lstlisting}
+Each JSON payload is roughly $185$~Bytes. Sending one packet every 4 seconds consumes only about $46$~Bytes/second ($\approx 4$~MB per day per node), which easily fits within low-bandwidth Wi-Fi or cellular IoT connections.
+
+% ==========================================
+% SECTION 3: INFORMATION PRESENTED TO END-USER
+% ==========================================
+\section{Information to be Presented to the End-User}
+
+Processed sensor information is presented through two interfaces: an on-site $16\times2$ LCD screen at the central gateway and the cloud web dashboard shown in Figure~\ref{fig:web_dashboard}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{fig10_web_dashboard_overview.png}
+    \caption{Cloud Web Supervisory Dashboard showing live KPI cards, interactive charts, and actuator controls.}
+    \label{fig:web_dashboard}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{Visual Graphs, KPI Cards, and Tables:}
+    \begin{itemize}
+        \item \textbf{Live Time-Series Graphs:} Continuous dual-line charts plotting soil moisture ($\%$) vs.\ water reservoir level ($\%$), and ambient temperature ($^\circ$C) vs.\ relative humidity ($\%$).
+        \item \textbf{KPI Summary Cards:} Color-coded numeric cards with progress bars showing soil moisture health, tank depth in centimeters, sunlight intensity in Lux, and irrigation mode (\texttt{IDLE}, \texttt{IRRIGATING}, or \texttt{EMERGENCY STOP}).
+        \item \textbf{Node Status Grid \& Audit Log Table:} Live cards indicating \texttt{Online}/\texttt{Offline} status, battery voltage, and a chronological event log table listing exact timestamps, sources, messages, and severities.
+    \end{itemize}
+    \item \textbf{Nature of Alarms and Notifications (Content and Signals):}
+    \begin{itemize}
+        \item \textbf{Critical Low-Water Alarm:} When reservoir level falls below $15\%$, Node~2 triggers a continuous $1.2$\,kHz piezo sound alarm and red warning LED. The LCD displays \texttt{ALARM: LOW WATER}, and the dashboard logs: \textit{``Reservoir Alert: Critical level <15\%!''} (severity: \texttt{DANGER}).
+        \item \textbf{Rain Detection Notification:} When rain starts, the LCD displays \texttt{STATUS: RAIN STOP}, the gateway red warning LED lights up, and the dashboard logs: \textit{``Precipitation Alert: Rain detected on field sensor!''} (severity: \texttt{WARNING}).
+        \item \textbf{Soil Water Deficit Alert:} When soil moisture drops below $35\%$, the dashboard logs: \textit{``Soil Moisture Critical: <value>\%''} (severity: \texttt{WARNING}), and the gateway yellow LED indicates active irrigation.
+        \item \textbf{Emergency Stop Alert:} Pressing the physical emergency button or web kill-switch flashes the red alert LED, prints \texttt{! EMERGENCY STOP ! / SYSTEM HALTED} on the LCD, and logs: \textit{``CRITICAL: Global Emergency Stop Triggered!''}.
+    \end{itemize}
+\end{enumerate}
+
+% ==========================================
+% SECTION 4: SYSTEM SCHEMATICS & ARCHITECTURE
+% ==========================================
+\section{Schematic Diagram for the Overall System}
+
+Figure~\ref{fig:system_arch} illustrates the 3D physical deployment layout across the farm, while Figure~\ref{fig:system_block_schematic} maps every hardware component, sensor, actuator, gateway, communication link, MQTT software component, backend server, and Man-Machine Interface (MMI).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{fig4_system_architecture.png}
+    \caption{3D Isometric Physical Layout showing Zone A (Crop Field), Zone B (Reservoir \& Weather), Central Gateway, and Cloud connections.}
+    \label{fig:system_arch}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\small,
+    >=Stealth,
+    node distance=1.4cm and 1.8cm,
+    box/.style={draw=primary, thick, rounded corners=5pt, fill=blue!4, align=center, inner sep=7pt},
+    mqtt/.style={draw=secondary, thick, rounded corners=4pt, fill=secondary!10, align=center, inner sep=7pt},
+    cloudbox/.style={draw=codegreen, thick, rounded corners=6pt, fill=green!5, align=center, inner sep=7pt},
+    lbl/.style={fill=white, font=\scriptsize\bfseries, inner sep=2pt}
+]
+
+% Central Edge Gateway (anchor)
+\node[box, fill=orange!8, draw=orange!70!black, text width=6.2cm] (gw) {
+    \textbf{Node 3: Central Edge Gateway (ESP32)}\\
+    \scriptsize\textit{MQTT Client (Pub/Sub) + Local Rule Engine}\\[3pt]
+    \textbf{Local MMI:} $16\times2$ I2C LCD (\texttt{0x27}),\\
+    RGB Status LEDs, E-Stop Button (GPIO 15)
+};
+
+% Node 1 & Node 2 above Gateway
+\node[box, text width=5.6cm, above left=1.5cm and -1.8cm of gw] (n1) {
+    \textbf{Node 1: Crop Zone A (ESP32)}\\
+    \scriptsize\textit{MQTT Client (Pub/Sub)}\\[3pt]
+    \textbf{Sensors:} Soil ADC (GPIO 34),\\
+    DHT22 (GPIO 15), LDR (GPIO 35)\\[2pt]
+    \textbf{Actuator:} Solenoid Valve A (GPIO 23)
+};
+
+\node[box, text width=5.6cm, above right=1.5cm and -1.8cm of gw] (n2) {
+    \textbf{Node 2: Reservoir Zone B (ESP32)}\\
+    \scriptsize\textit{MQTT Client (Pub/Sub)}\\[3pt]
+    \textbf{Sensors:} HC-SR04 (GPIO 5/18),\\
+    Rain Switch (GPIO 19), DHT22 (GPIO 4)\\[2pt]
+    \textbf{Actuators:} Pump (GPIO 22), Buzzer (GPIO 21)
+};
+
+% Wi-Fi Router below Gateway
+\node[box, fill=gray!10, draw=gray!80!black, text width=6.2cm, below=1.2cm of gw] (router) {
+    \textbf{Wi-Fi Access Point / Broadband Router}\\
+    \scriptsize 2.4\,GHz IEEE 802.11 b/g/n $\mid$ NAT/DHCP Uplink
+};
+
+% Cloud Broker below Router
+\node[mqtt, text width=6.2cm, below=1.2cm of router] (broker) {
+    \textbf{MQTT Cloud Broker}\\
+    \scriptsize HiveMQ (\nolinkurl{broker.hivemq.com:1883})\\
+    Topic Prefix: \texttt{smartagri\_elc4015/\#}
+};
+
+% Backend Server left of Broker
+\node[cloudbox, text width=5.8cm, left=1.8cm of broker] (backend) {
+    \textbf{Backend Application Server}\\
+    \scriptsize Python Flask + Paho-MQTT Client\\
+    Thread-Safe Circular Buffers (\texttt{deque})\\
+    REST API (\texttt{/api/state}, \texttt{/api/control})
+};
+
+% Web MMI above Backend Server
+\node[cloudbox, fill=purple!6, draw=purple!70!black, text width=5.8cm, above=1.2cm of backend] (mmi) {
+    \textbf{Remote Web MMI}\\
+    \scriptsize Browser / Smartphone Dashboard\\
+    HTML5, Bootstrap 5, Chart.js\\
+    Live Charts, Alarms \& Overrides
+};
+
+% Connections
+\draw[->, thick, secondary] (n1.south) -- ([xshift=-1.2cm]gw.north) node[midway, left, lbl] {Wi-Fi / MQTT};
+\draw[->, thick, secondary] (n2.south) -- ([xshift=1.2cm]gw.north) node[midway, right, lbl] {Wi-Fi / MQTT};
+\draw[<->, thick, primary] (gw.south) -- (router.north) node[midway, right, lbl] {802.11 Wi-Fi};
+\draw[<->, thick, primary] (router.south) -- (broker.north) node[midway, right, lbl] {TCP/IP Internet};
+\draw[<->, thick, codegreen] (broker.west) -- (backend.east) node[midway, above, lbl] {MQTT};
+\draw[<->, thick, purple!80!black] (backend.north) -- (mmi.south) node[midway, right, lbl] {HTTP / JSON};
+
+\end{tikzpicture}%
+}
+\caption{Complete Overall System Schematic showing Physical Layout, Sensors, Actuators, Edge Gateway, MQTT Protocol Components, Backend Server, and MMI.}
+\label{fig:system_block_schematic}
+\end{figure}
+
+\subsection{Physical Layout, Sensors, Actuators, and Gateway Deployment (i--iv)}
+As marked in Figures~\ref{fig:system_arch} and~\ref{fig:system_block_schematic}:
+\begin{itemize}
+    \item \textbf{Zone A (Crop Field --- Node 1):} A capacitive soil moisture probe is buried 15\,cm deep in the crop root zone (GPIO 34); a DHT22 temperature/humidity sensor is mounted 1.5\,m above ground (GPIO 15); an LDR light sensor faces the sky (GPIO 35). A 12\,V solenoid valve actuator (GPIO 23) is fitted on the drip irrigation intake manifold.
+    \item \textbf{Zone B (Water Reservoir \& Weather Mast --- Node 2):} An HC-SR04 ultrasonic sensor (GPIO 5/18) is mounted on top of the 200\,cm water storage tank pointing down at the water surface; a rain sensor plate (GPIO 19) is mounted at a $30^\circ$ tilt on the weather mast alongside a DHT22 (GPIO 4). Actuators include the 0.5\,HP main feed pump relay (GPIO 22) at the tank base, a 5\,V piezo buzzer (GPIO 21), and a low-water warning LED (GPIO 2).
+    \item \textbf{Central Control Station (Gateway --- Node 3):} Located centrally between zones, housing the ESP32 Edge Gateway, a $16\times2$ I2C LCD, three status LEDs (Green/Yellow/Red), and an emergency stop pushbutton (GPIO 15).
+\end{itemize}
+
+\subsection{Communication Techniques and Justifications (v--vii)}
+\begin{itemize}
+    \item \textbf{(v) IoT Node-to-Gateway Technique:} \textbf{IEEE 802.11 b/g/n (2.4\,GHz Wi-Fi)}.\\
+    \textit{Justification:} Provides high data rate ($>54$\,Mbps), supports standard IP packets so JSON payloads travel without fragmentation, works natively on ESP32 microcontrollers, and integrates directly with the Wokwi simulation gateway (\texttt{Wokwi-GUEST}).
+    \item \textbf{(vi) Gateway-to-Server Transmission Technique:} \textbf{TCP/IP over Wi-Fi/Ethernet Uplink}.\\
+    \textit{Justification:} Ensures reliable, ordered delivery of aggregated telemetry and critical actuator commands across IP networks without packet loss.
+    \item \textbf{(vii) Internet Connectivity Technique:} \textbf{Broadband / 4G LTE Cellular Router with NAT and DHCP}.\\
+    \textit{Justification:} Widely available in rural and semi-urban farms, requires minimal setup, and provides continuous cloud reachability for remote monitoring from anywhere.
+\end{itemize}
+
+\subsection{Software Protocol and Component Placement (viii)}
+The system uses \textbf{MQTT v3.1.1} (Message Queuing Telemetry Transport) over TCP port 1883:
+\begin{itemize}
+    \item \textbf{Location of Protocol Components on Layout:} As marked in Figure~\ref{fig:system_block_schematic}, the \textbf{MQTT Clients} (Publishers and Subscribers) run on Node~1, Node~2, Node~3 (Edge Gateway), and the Python Backend Server, while the \textbf{MQTT Broker} resides in the cloud (\nolinkurl{broker.hivemq.com:1883}).
+    \item \textbf{Justification for MQTT:} (1) Ultra-lightweight 2-byte fixed header saves power and bandwidth; (2) Publish/Subscribe model decouples nodes so they do not need fixed IP addresses; (3) Instantaneous bidirectional command delivery without HTTP polling; (4) Built-in Last Will and Testament (LWT) notifies the dashboard immediately if any node loses connection.
+\end{itemize}
+
+\noindent The MQTT topic hierarchy is structured as follows:
+\begin{itemize}
+    \item \texttt{smartagri\_elc4015/zoneA/telemetry} $\rightarrow$ Node 1 publishes soil, climate, and valve state.
+    \item \texttt{smartagri\_elc4015/zoneA/control} $\leftarrow$ Node 1 receives valve commands (\texttt{"valve": 0/1}).
+    \item \texttt{smartagri\_elc4015/zoneB/telemetry} $\rightarrow$ Node 2 publishes tank depth, rain, and pump state.
+    \item \texttt{smartagri\_elc4015/zoneB/control} $\leftarrow$ Node 2 receives pump commands (\texttt{"pump": 0/1}).
+    \item \texttt{smartagri\_elc4015/gateway/telemetry} $\rightarrow$ Node 3 publishes system health and irrigation flags.
+    \item \texttt{smartagri\_elc4015/gateway/override} $\leftarrow$ Cloud dashboard sends emergency stop commands.
+\end{itemize}
+
+\subsection{Backend Servers and Man-Machine Interface (ix--x)}
+\begin{itemize}
+    \item \textbf{(ix) Backend Servers for Storage \& Processing:} Consists of (1) the \textbf{HiveMQ Cloud MQTT Broker} routing live messages and LWT flags, and (2) the \textbf{Python Flask Application Server} (\texttt{backend/app.py}), which runs a background MQTT listener, stores sliding-window history (40 samples) and event logs (30 entries) in thread-safe circular memory buffers (\texttt{collections.deque}), and exposes REST JSON APIs.
+    \item \textbf{(x) Man-Machine Interface (MMI):} Deployed in two tiers: a \textbf{Local Physical MMI} at the Edge Gateway ($16\times2$ I2C LCD, Green/Yellow/Red LEDs, Emergency Pushbutton) and a \textbf{Remote Web MMI} (responsive Bootstrap 5 and Chart.js dashboard accessible via desktop or mobile browsers).
+\end{itemize}
+
+% ==========================================
+% SECTION 5: COMPONENT DATASHEETS
+% ==========================================
+\section{Brand / Model / Datasheet for Deployed Components}
+
+Table~\ref{tab:datasheets} lists the brand, exact model, electrical specifications, and datasheet reference for all deployed sensors, controllers, actuators, and the edge gateway.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Hardware Components, Controllers, Gateway, and Datasheet Specifications}
+\label{tab:datasheets}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.5cm} L >{\raggedright\arraybackslash}p{2.3cm}}
+\toprule
+\textbf{Role / Component} & \textbf{Brand \& Exact Model} & \textbf{Key Electrical \& Operating Specs} & \textbf{Datasheet Ref.} \\
+\midrule
+Field Controllers (Nodes 1 \& 2) & Espressif ESP32-WROOM-32D (DevKit V1) & 240 MHz dual-core LX6, 520 KB SRAM, 4 MB Flash, 802.11 b/g/n Wi-Fi, 12-bit ADC, 3.3\,V logic & Espressif \cite{esp32} \\
+Edge Gateway Hub (Node 3) & Espressif ESP32 DevKit V1 + LCD1602 I2C & ESP32 master controller + HD44780 $16\times2$ LCD with PCF8574 I2C backpack (addr \texttt{0x27}), 5\,V DC & Espressif \cite{esp32}, TI PCF8574 \\
+Temp \& Humidity Sensor & Aosong DHT22 (AM2302) & Digital 1-wire; $-40$ to $+80^\circ$C ($\pm 0.5^\circ$C); $0$--$100\%$RH ($\pm 2\%$RH); $3.3$--$5.5$\,V & Aosong \cite{dht22} \\
+Ultrasonic Level Sensor & ElecFreaks / SparkFun HC-SR04 & 40 kHz ultrasound; $2$ to $400$ cm range ($0.3$ cm precision); $10\,\mu$s trigger; 5\,V DC & HC-SR04 \cite{hcsr04} \\
+Soil Moisture Sensor & DFRobot Capacitive SEN0193 (v1.2) & Corrosion-resistant capacitive probe; analog $0.0$--$3.0$\,V output; $3.3$--$5.5$\,V supply & DFRobot \cite{dfrobot} \\
+Light Sensor (LDR) & Generic GL5528 Photoresistor & Peak response 540 nm; $10$--$20$ k$\Omega$ @ 10 Lux; 1 M$\Omega$ dark; 100 mW max & GL5528 Spec \\
+Actuator Relays & Songle SRD-05VDC-SL-C & Optocoupler isolated; 10\,A @ 250\,VAC / 30\,VDC; 5\,V DC coil; SPDT (NO/NC) & Songle \cite{songle} \\
+Warning Buzzer & Generic 5V Active Piezo & $\ge 85$ dB SPL @ 10 cm; 2300 Hz resonant frequency; $\le 30$ mA @ 5\,V DC & Piezo Spec \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==========================================
+% SECTION 6: SOFTWARE MODULES WITH CODE SNIPPETS
+% ==========================================
+\section{Software Modules Developed}
+
+This section explains the software modules developed for supervising \textbf{data collection}, \textbf{data query}, and \textbf{data delivery} across the edge nodes and cloud backend. Full source code files are stored in the project folders (\texttt{wokwi/} and \texttt{backend/}).
+
+\subsection{Data Collection: Node 1 Soil Moisture Mapping}
+Node 1 reads the analog soil sensor voltage on GPIO 34. The 12-bit ADC returns a value from 0 to 4095, which is converted into a percentage ($0\%$ to $100\%$):
+
+\begin{lstlisting}[language=C++]
+// Read analog soil moisture on GPIO 34
+int rawSoil = analogRead(SOIL_PIN);
+
+// Map analog reading (0 - 4095) to soil moisture percentage (0% - 100%)
+float soilMoisturePct = map(rawSoil, 0, 4095, 0, 100);
+soilMoisturePct = constrain(soilMoisturePct, 0.0, 100.0);
+\end{lstlisting}
+\textit{Explanation:} Turning the knob changes the input voltage. The \texttt{map()} function translates this reading into a clear percentage. Values below $35\%$ indicate dry soil requiring water.
+
+\subsection{Data Collection \& Local Safety: Node 2 Water Level}
+Node 2 sends a 10-microsecond pulse from the HC-SR04 ultrasonic sensor and measures the echo return time to compute water depth inside the 200\,cm tank:
+
+\begin{lstlisting}[language=C++]
+// Send a 10-microsecond trigger pulse
+digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(2);
+digitalWrite(PIN_TRIG, HIGH); delayMicroseconds(10);
+digitalWrite(PIN_TRIG, LOW);
+
+// Measure echo return time and calculate distance using speed of sound (0.0343 cm/us)
+long duration = pulseIn(PIN_ECHO, HIGH, 30000);
+float airDistanceCm = duration * 0.0343 / 2.0;
+
+float waterDepthCm = TANK_TOTAL_DEPTH_CM - airDistanceCm;
+float levelPct = (waterDepthCm / TANK_TOTAL_DEPTH_CM) * 100.0;
+\end{lstlisting}
+
+If the water level drops below $15\%$, Node 2 immediately shuts down the pump locally to prevent motor damage:
+
+\begin{lstlisting}[language=C++]
+// Low Water Safety Lockout Check
+if (levelPct < 15.0) {
+    if (!alarmActive) {
+        alarmActive = true;
+        pumpState = false;              // Immediately shut down pump
+        digitalWrite(PUMP_RELAY, LOW);  // De-energize pump relay
+        digitalWrite(WARNING_LED, HIGH);// Light up red warning LED
+        tone(BUZZER_PIN, 1200, 300);    // Sound audible buzzer alarm
+    }
+}
+\end{lstlisting}
+\textit{Explanation:} This acts as a local safety barrier. Even if a remote command tries to start the pump, Node 2 blocks it while the tank is empty.
+
+\subsection{Data Processing \& Command Delivery: Node 3 Gateway Engine}
+The gateway checks collected telemetry every 1.5 seconds and delivers control commands to Node 1 and Node 2 over MQTT:
+
+\begin{lstlisting}[language=C++]
+if (emergencyStop) {
+    sendZoneAValveCommand(0); sendZoneBPumpCommand(0);
+    setStatusLEDs(false, false, true); // Red Alert LED
+    return;
+}
+if (zoneB.reservoirLevel < 15.0 || zoneB.rainDetected == 1) {
+    sendZoneAValveCommand(0); sendZoneBPumpCommand(0);
+    setStatusLEDs(false, false, true); // Red Alert / Rain Stop
+    return;
+}
+if (zoneA.soilMoisture < 35.0) {
+    sendZoneAValveCommand(1); sendZoneBPumpCommand(1);
+    setStatusLEDs(false, true, false); // Yellow LED: Irrigating
+} else if (zoneA.soilMoisture >= 65.0) {
+    sendZoneAValveCommand(0); sendZoneBPumpCommand(0);
+    setStatusLEDs(true, false, false); // Green LED: Normal Ready
+}
+\end{lstlisting}
+\textit{Explanation:} Safety rules execute first: emergency stops, low water, or rainfall immediately shut off irrigation. Only when conditions are safe does dry soil ($<35\%$) start the pump and valve, stopping automatically at $65\%$.
+
+\subsection{Cloud Backend: Supervision, Data Query, and Data Delivery}
+The Python Flask server (\texttt{backend/app.py}) supervises incoming MQTT collection using a re-entrant thread lock (\texttt{threading.RLock()}), provides REST endpoints for \textbf{data query} (\texttt{/api/state}, \texttt{/api/history}), and handles \textbf{data/command delivery} to field actuators (\texttt{/api/control/*}):
+
+\begin{lstlisting}[language=Python]
+lock = threading.RLock()
+
+@app.route("/api/state")
+def get_state():
+    now_ts = time.time()
+    with lock:
+        system_state["zoneA"]["is_online"] = (now_ts - system_state["zoneA"]["last_seen"] < 12)
+        state_copy = {k: dict(system_state[k]) for k in ("zoneA", "zoneB", "gateway")}
+        return jsonify({"state": state_copy, "logs": list(system_state["event_logs"])})
+
+@app.route("/api/control/valve", methods=["POST"])
+def control_valve():
+    state = int((request.json or {}).get("state", 0))
+    mqtt_client.publish(TOPIC_ZONE_A_CMD, json.dumps({"valve": state}))
+    add_event_log("Cloud Dashboard", f"Manual Override: Valve A {'OPEN' if state else 'CLOSED'}", "info")
+    return jsonify({"success": True, "state": state})
+\end{lstlisting}
+\textit{Explanation:} Using \texttt{RLock()} prevents thread deadlocks while querying live node states and history buffers. When a user clicks a control button on the web dashboard, Flask publishes the JSON command over MQTT directly to the target node.
+
+% ==========================================
+% SECTION 7: SECURITY SERVICES
+% ==========================================
+\section{Security Services for Safe Operation}
+
+To protect the IoT system against unauthorized network access, data tampering, and physical hardware faults, the following security services are incorporated:
+
+\begin{enumerate}
+    \item \textbf{Confidentiality \& Integrity (TLS 1.3 / MQTTS):} In production deployments, all MQTT traffic runs over port 8883 with TLS encryption, preventing eavesdropping or packet tampering across public networks.
+    \item \textbf{Authentication \& Access Control (Topic ACLs):} Each device authenticates with a unique client identity and credentials. Topic Access Control Lists restrict Node~1 to Zone~A topics and Node~2 to Zone~B topics so a compromised node cannot issue unauthorized pump commands.
+    \item \textbf{Hardware Availability \& Fail-Safe Relays:} Actuator relays are wired in a normally-closed (NC) de-energized fail-safe state: if power fails or a board reboots, valves and pumps immediately close to prevent flooding.
+    \item \textbf{Fault Recovery (Watchdog Timers):} The ESP32 hardware watchdog timer automatically resets any microcontroller if its firmware stalls or loses network connectivity.
+    \item \textbf{Command Rate Limiting:} The Flask backend limits how rapidly actuators can be toggled, protecting solenoid coils and motors from rapid-cycling damage.
+\end{enumerate}
+
+% ==========================================
+% SECTION 8: SIMULATION DETAILS & TEST CASES
+% ==========================================
+\section{Simulation Details and Experimental Validation}
+
+\subsection{Simulation Software Package (a)}
+The embedded multi-node hardware network was simulated using the browser-based \textbf{Wokwi Embedded Systems Simulator} (\url{https://wokwi.com}) \cite{wokwi}, connected over virtual Wi-Fi (\texttt{Wokwi-GUEST}) to the public \textbf{HiveMQ MQTT Broker} (\texttt{broker.hivemq.com:1883}). The cloud backend and dashboard were executed locally using \textbf{Python 3.11} (\texttt{Flask} and \texttt{paho-mqtt}).
+
+\subsection{Steps for Setting Up the Simulation Software (b)}
+To deploy and run the simulation on a laptop:
+\begin{enumerate}
+    \item Open \url{https://wokwi.com/projects/new/esp32} in three separate browser tabs (one per node).
+    \item Copy \texttt{sketch.ino} and \texttt{diagram.json} from \texttt{wokwi/node1\_zoneA/}, \texttt{wokwi/node2\_zoneB/}, and \texttt{wokwi/node3\_gateway/} into each tab.
+    \item Open the Wokwi \textbf{Library Manager} tab and install the required libraries shown in Figure~\ref{fig:wokwi_libs} (\texttt{DHT sensor library}, \texttt{PubSubClient}, \texttt{Adafruit Unified Sensor}, \texttt{ArduinoJson}, and \texttt{LiquidCrystal I2C}).
+    \item Click \textbf{Start Simulation} in all three tabs, then launch the local dashboard server via \texttt{python backend/app.py} and open \url{http://localhost:5000}.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.60\textwidth]{fig5_wokwi_libraries.png}
+    \caption{Wokwi Library Manager showing all required dependencies installed during setup.}
+    \label{fig:wokwi_libs}
+\end{figure}
+
+\subsection{Simulated Components and Interconnections (c)}
+Figures~\ref{fig:circ1}, \ref{fig:circ2}, and \ref{fig:circ3} show the simulated ESP32 boards, sensors, actuators, and exact pin interconnections configured in Wokwi.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{fig1_node1_circuit.png}
+        \caption{Node 1: Zone A Crop Node}
+        \label{fig:circ1}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{fig2_node2_circuit.png}
+        \caption{Node 2: Reservoir \& Weather}
+        \label{fig:circ2}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{fig3_node3_circuit.png}
+        \caption{Node 3: Edge Gateway Hub}
+        \label{fig:circ3}
+    \end{subfigure}
+    \caption{Simulated IoT system components and wiring interconnections in Wokwi.}
+\end{figure}
+
+\subsection{Simulation Parameters and Serial Output Verification (d--e)}
+Table~\ref{tab:sim_params} lists the configuration parameters entered into the node firmwares and Wokwi sensor components before running the simulation. Figures~\ref{fig:ser1}, \ref{fig:ser2}, and \ref{fig:ser3} capture the resulting serial monitor outputs verifying Wi-Fi association, MQTT broker handshake, topic subscriptions, and live JSON telemetry generation; the complete code modules executing these parameters are detailed in Section~6.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Parameters Entered for Running the Multi-Node Simulation}
+\label{tab:sim_params}
+\begin{tabularx}{0.92\textwidth}{l l L}
+\toprule
+\textbf{Parameter Name} & \textbf{Entered Value} & \textbf{Purpose in Simulation} \\
+\midrule
+Wi-Fi SSID / Password & \texttt{Wokwi-GUEST} / (empty) & Virtual Wi-Fi gateway for internet access \\
+MQTT Broker / Port & \texttt{broker.hivemq.com} / \texttt{1883} & Public cloud broker linking all 3 nodes \\
+Telemetry Interval & \texttt{4000 ms} (Nodes), \texttt{5000 ms} (GW) & Periodic sensor reporting rate \\
+Decision Loop Interval & \texttt{1500 ms} & Edge gateway rule evaluation period \\
+Soil Dry / Wet Thresholds & \texttt{35.0\%} / \texttt{65.0\%} & Hysteresis limits to start/stop irrigation \\
+Tank Total Depth & \texttt{200.0 cm} & Maximum water tank height for HC-SR04 \\
+Critical Low Water Limit & \texttt{15.0\%} (\texttt{30.0 cm}) & Safety threshold for pump lockout \& buzzer \\
+I2C LCD Address & \texttt{0x27} ($16\times2$ chars) & Gateway LCD communication address \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{fig6_node1_code_serial.png}
+        \caption{Node 1 Serial Monitor (Wi-Fi \& MQTT Init)}
+        \label{fig:ser1}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{fig7_node2_code_serial.png}
+        \caption{Node 2 Serial Monitor (Zone B Telemetry)}
+        \label{fig:ser2}
+    \end{subfigure}
+    \\[0.3cm]
+    \begin{subfigure}[b]{0.65\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{fig8_node3_gateway_serial.png}
+        \caption{Node 3 Gateway Serial Monitor (Subscriptions \& Live Data)}
+        \label{fig:ser3}
+    \end{subfigure}
+    \caption{Live serial monitor outputs showing parameter initialization and MQTT telemetry exchange in Wokwi.}
+\end{figure}
+
+\subsection{End-User Display and Experimental Test Cases (f)}
+Figure~\ref{fig:lcd_screen} shows the local $16\times2$ I2C LCD display on Node~3, and five end-to-end test cases verify all automated behaviors and cloud dashboard displays.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.60\textwidth]{fig9_lcd_display_screens.png}
+    \caption{Gateway $16\times2$ I2C LCD screen displaying live Zone A moisture and valve state.}
+    \label{fig:lcd_screen}
+\end{figure}
+
+% --- TEST CASE 1 ---
+\subsubsection{Test Case 1: Autonomous Precision Irrigation Trigger (Dry Soil)}
+\textbf{Setup:} The soil potentiometer on Node 1 was turned to $18.0\%$ ($< 35\%$). The rain switch on Node 2 was set to Dry (right), and the reservoir level was normal ($74.8\%$).\\
+\textbf{Result:} The gateway evaluated the conditions and activated irrigation:
+\begin{itemize}
+    \item Gateway Yellow LED turned ON (Irrigating).
+    \item Node 1 Valve A Green LED turned ON (\texttt{"valve\_state": 1}).
+    \item Node 2 Main Pump Blue LED turned ON (\texttt{"pump\_state": 1}).
+    \item Gateway LCD displayed: \texttt{Vlv: ON Pmp: ON}.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc1_node1.png}
+        \caption{Node 1: Valve A Open (Green LED)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc1_node2.png}
+        \caption{Node 2: Pump Running (Blue LED)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc1_node3.png}
+        \caption{Node 3: Yellow LED Active}
+    \end{subfigure}
+    \caption{Test Case 1: Automated irrigation activated when soil moisture dropped below 35\%.}
+\end{figure}
+
+% --- TEST CASE 2 ---
+\subsubsection{Test Case 2: Natural Rain Inhibit (Water Conservation Interlock)}
+\textbf{Setup:} While irrigation was running, the rain slide switch on Node 2 was toggled to the left (simulating rainfall, \texttt{"rain\_detected": 1}).\\
+\textbf{Result:} The gateway immediately stopped irrigation to prevent overwatering:
+\begin{itemize}
+    \item Valve A turned OFF (Green LED off).
+    \item Main Pump turned OFF (Blue LED off).
+    \item Gateway Red warning LED turned ON, and LCD displayed: \texttt{STATUS: RAIN STOP}.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc2_node1.png}
+        \caption{Node 1: Valve Closed}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc2_node2.png}
+        \caption{Node 2: Rain Switch Left}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc2_node3.png}
+        \caption{Node 3: Rain Stop Enforced}
+    \end{subfigure}
+    \caption{Test Case 2: Rain detection immediately pauses irrigation to save water.}
+\end{figure}
+
+% --- TEST CASE 3 ---
+\subsubsection{Test Case 3: Critical Low Water Reservoir Lockout \& Acoustic Alarm}
+\textbf{Setup:} The ultrasonic distance slider on Node 2 was dragged to $> 175$~cm, simulating an empty tank ($1.2\%$ capacity, $2.3$~cm water depth).\\
+\textbf{Result:} The system executed a safety shutdown to protect the pump:
+\begin{itemize}
+    \item Node 2 sounded the piezo buzzer and lit the Red warning LED.
+    \item The pump was locked out and could not be started (\texttt{"pump\_state": 0}).
+    \item Gateway LCD displayed: \texttt{ALARM: LOW WATER}.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc3_node2.png}
+        \caption{Node 2: Red Alert LED and Buzzer Active}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc3_node3.png}
+        \caption{Node 3: Low Water Alarm on LCD}
+    \end{subfigure}
+    \caption{Test Case 3: Empty reservoir triggers automatic pump lockout and buzzer alarm.}
+\end{figure}
+
+% --- TEST CASE 4 ---
+\subsubsection{Test Case 4: Target Soil Moisture Saturation Cutoff}
+\textbf{Setup:} The soil potentiometer on Node 1 was turned up to $75.0\%$ ($\ge 65\%$), simulating adequately watered soil.\\
+\textbf{Result:} The gateway recognized that irrigation was complete:
+\begin{itemize}
+    \item Valve A and the Main Pump shut off automatically.
+    \item Gateway Yellow LED turned OFF, and Green ``Normal'' LED turned ON.
+    \item Gateway LCD displayed: \texttt{SYSTEM: READY OK}.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc4_node1.png}
+        \caption{Node 1: Target Reached (75\%)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc4_node2.png}
+        \caption{Node 2: Pump Turned Off}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc4_node3.png}
+        \caption{Node 3: Green Ready LED ON}
+    \end{subfigure}
+    \caption{Test Case 4: Automated shutoff when soil moisture reaches the healthy target.}
+\end{figure}
+
+% --- TEST CASE 5 ---
+\subsubsection{Test Case 5: Cloud Dashboard Monitoring and Audit Logs}
+\textbf{Setup:} The web browser was opened at \texttt{http://localhost:5000} during live multi-node telemetry streaming.\\
+\textbf{Result:}
+\begin{itemize}
+    \item All three nodes displayed green \texttt{Online} status badges.
+    \item Real-time Chart.js graphs updated dynamically as sensor values changed.
+    \item The live event log table recorded every decision and threshold alert in real time.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.95\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc5_dashboard.png}
+        \caption{Live Web Dashboard showing real-time KPI cards, charts, and online node badges}
+    \end{subfigure}
+    \\[0.3cm]
+    \begin{subfigure}[b]{0.95\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{tc5_log_table.png}
+        \caption{Real-time event log table recording automated decisions and threshold triggers}
+    \end{subfigure}
+    \caption{Test Case 5: Cloud dashboard monitoring and automated event logging.}
+\end{figure}
+
+% ==========================================
+% REFERENCES
+% ==========================================
+\newpage
+\begin{thebibliography}{99}
+\addcontentsline{toc}{section}{References}
+
+\bibitem{alfuqaha}
+A.~Al-Fuqaha, M.~Guizani, M.~Mohammadi, M.~Aledhari, and M.~Ayyash,
+``Internet of Things: A survey on enabling technologies, protocols, and applications,''
+\textit{IEEE Communications Surveys \& Tutorials}, vol.~17, no.~4, pp.~2347--2376, 2015.
+
+\bibitem{mqtt}
+OASIS Standard,
+``MQTT Version 3.1.1 Specification,''
+\textit{OASIS Open}, 2014. [Online]. Available: \url{https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html}
+
+\bibitem{esp32}
+Espressif Systems,
+``ESP32 Series Datasheet v4.1,''
+Espressif Systems, 2023. [Online]. Available: \url{https://www.espressif.com/en/products/socs/esp32}
+
+\bibitem{dht22}
+Aosong Electronics,
+``Digital-output relative humidity \& temperature sensor/module AM2302 (DHT22),''
+Aosong Corp., 2020. [Online]. Available: \url{https://www.sparkfun.com/datasheets/Sensors/Temperature/DHT22.pdf}
+
+\bibitem{hcsr04}
+ElecFreaks / SparkFun,
+``Ultrasonic Ranging Module HC-SR04 Datasheet,''
+2018. [Online]. Available: \url{https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf}
+
+\bibitem{dfrobot}
+DFRobot,
+``Gravity: Analog Capacitive Soil Moisture Sensor SKU: SEN0193,''
+DFRobot Product Wiki, 2022. [Online]. Available: \url{https://wiki.dfrobot.com/Capacitive_Soil_Moisture_Sensor_SKU_SEN0193}
+
+\bibitem{songle}
+Songle Relay,
+``SRD-05VDC-SL-C Miniature Intermediate Power Relay Datasheet,''
+Songle Corp., 2015.
+
+\bibitem{wokwi}
+U.~Hermann,
+``Wokwi: Online ESP32, STM32 and Arduino Simulator Documentation,''
+Wokwi Systems, 2024. [Online]. Available: \url{https://docs.wokwi.com}
+
+\bibitem{course}
+Prof.~Mahmoud El-Hadidi,
+``ELC4015: Selected Topics in Communications -- Internet of Things Course Work Project Specification,''
+Department of Electronics and Communications Engineering, Faculty of Engineering, Cairo University, Academic Year 2026/2027.
+
+\end{thebibliography}
+
+\end{document}
