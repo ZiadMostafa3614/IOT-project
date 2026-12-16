@@ -377,7 +377,7 @@ The system uses \textbf{MQTT v3.1.1} over TCP \cite{mqtt}:
 \subsection{Backend Servers and Man-Machine Interface (ix--x)}
 \begin{itemize}
     \item \textbf{(ix) Backend servers for storage \& processing:} (1) the MQTT broker (Mosquitto \cite{mosquitto} locally, HiveMQ \cite{hivemq} in the simulation) and (2) the \textbf{Python Flask server} (\texttt{backend/app.py}), which subscribes to all node topics, validates and whitelists every field, stores raw telemetry, time-aligned chart samples and events in a \textbf{SQLite} database (so history survives restarts), serves REST endpoints, exports CSV (\texttt{/api/export.csv}), and raises edge-triggered alerts and webhook notifications.
-    \item \textbf{(x) Man-Machine Interface:} a \textbf{local MMI} at the gateway (16$\times$2 LCD cycling three pages every 2.5\,s, Green/Yellow/Red LEDs, emergency pushbutton) and a \textbf{remote web MMI} (Bootstrap~5 / Chart.js dashboard for desktop and mobile; control buttons require the access token).
+    \item \textbf{(x) Man-Machine Interface:} a \textbf{local MMI} at the gateway (16$\times$2 LCD cycling three pages every 2.5\,s, Green/Yellow/Red LEDs, emergency pushbutton) and a \textbf{remote web MMI} (Bootstrap~5 / Chart.js dashboard for desktop and mobile), deployed both as a public serverless \textbf{GitHub Pages} site (\url{https://ziadmostafa3614.github.io/IOT-project/}) connecting over Secure WebSockets (\texttt{wss://broker.hivemq.com:8884/mqtt}) and as a token-protected local Flask interface.
 \end{itemize}
 
 % ==========================================
@@ -492,6 +492,33 @@ def edge_alert(name, active, source, msg_on, msg_off, severity):
 \end{lstlisting}
 \textit{Explanation:} A \texttt{threading.RLock} protects the shared state; \texttt{edge\_alert()} logs when a condition begins or ends so the 30-entry log is not flooded by one message per telemetry packet. Valve/pump commands go to \texttt{gateway/override}, so the gateway (the single controller) executes them and the dashboard can never fight the rule engine.
 
+\subsection{Serverless GitHub Pages Web Client and Broker Bridging (\texttt{index.html})}
+To allow any user (such as instructors or farm operators) to view live Wokwi telemetry and control the nodes without running a local Python server, a standalone static dashboard (\texttt{index.html}) is hosted on \textbf{GitHub Pages} at \url{https://ziadmostafa3614.github.io/IOT-project/} (deployed from the \texttt{main} branch root of \url{https://github.com/ZiadMostafa3614/IOT-project}).
+
+\begin{table}[H]
+\centering
+\small
+\caption{End-to-End Broker Bridging Between Wokwi Nodes and the GitHub Pages Website}
+\label{tab:github_bridge}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.1cm} L}
+\toprule
+\textbf{Endpoint} & \textbf{Host / Network} & \textbf{Protocol \& Port} & \textbf{Role in Live Communication} \\
+\midrule
+Wokwi ESP32 Nodes (1--3) & \texttt{Wokwi-GUEST} virtual Wi-Fi (NAT) & MQTT v3.1.1 over TCP (\texttt{1883}) & Publishes JSON telemetry and LWT \texttt{status}; receives commands via \texttt{PubSubClient}. \\
+Shared Cloud Broker & \texttt{broker.hivemq.com} & TCP \texttt{1883} \& WSS \texttt{8884} & Routes \texttt{smartagri\_elc4015/\#} across TCP and TLS WebSocket clients in real time. \\
+GitHub Pages Website & Static HTTPS CDN (\texttt{github.io}) & MQTT over WSS (\texttt{wss://...:8884/mqtt}) & Browser connects directly via \texttt{MQTT.js} over TLS~1.2+, updates Chart.js \& sends overrides. \\
+Local Flask Backend & Optional laptop host (\texttt{127.0.0.1:5000}) & MQTT TCP (\texttt{1883}) + REST & Adds SQLite persistence, CSV export, webhook push, and token-protected API. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{How the connection works:}
+\begin{enumerate}
+    \item \textbf{HTTPS and Secure WebSockets (WSS):} Because GitHub Pages serves \texttt{index.html} over HTTPS, modern browsers block unencrypted \texttt{ws://} or raw TCP connections (mixed-content policy). Therefore, \texttt{index.html} loads \texttt{MQTT.js} and connects to \nolinkurl{wss://broker.hivemq.com:8884/mqtt} over TLS.
+    \item \textbf{Unified Broker Namespace:} Both the Wokwi ESP32 clients (port \texttt{1883}) and the GitHub Pages browser client (port \texttt{8884}) connect to the same HiveMQ broker cluster and share the \texttt{smartagri\_elc4015/\#} topic tree.
+    \item \textbf{Live Telemetry, LWT, and Gateway-Routed Control:} The browser subscribes to \texttt{zoneA/telemetry}, \texttt{zoneB/telemetry}, \texttt{gateway/telemetry}, and the retained LWT \texttt{status} topics, updating KPIs, Chart.js curves, 12\,s offline badges, and edge-triggered logs. Manual button clicks (\texttt{Toggle Valve A}, \texttt{Toggle Main Pump}, \texttt{Switch Mode}, \texttt{Emergency Kill-Switch}) publish JSON payloads directly to \texttt{smartagri\_elc4015/gateway/override}, which the Wokwi Edge Gateway executes immediately.
+\end{enumerate}
+
 % ==========================================
 % SECTION 7: SECURITY SERVICES
 % ==========================================
@@ -541,7 +568,7 @@ To simulate the three ESP32 nodes:
 \begin{enumerate}
     \item Open \url{https://wokwi.com/projects/new/esp32} in three browser tabs (one per node).
     \item Copy \texttt{sketch.ino}, \texttt{diagram.json} and \texttt{libraries.txt} from \texttt{wokwi/node1\_zoneA/}, \texttt{wokwi/node2\_zoneB/} and \texttt{wokwi/node3\_gateway/} into the three tabs. The versions in \texttt{libraries.txt} are pinned (e.g.\ \texttt{ArduinoJson@6.21.5}); Figure~\ref{fig:wokwi_libs} shows the resulting Library Manager.
-    \item Press \textbf{Start Simulation} in all tabs, open \url{http://localhost:5000} and paste the control token printed by the backend when the first control button is used.
+    \item Press \textbf{Start Simulation} in all tabs, then open the live GitHub Pages dashboard at \url{https://ziadmostafa3614.github.io/IOT-project/} (zero local setup required) or \url{http://localhost:5000} (if running \texttt{backend/app.py}, paste the printed control token when using control buttons).
     \item Without Wokwi, the whole network can be reproduced by \texttt{python backend/virtual\_multi\_node\_sim.py}, which also accepts fault-injection messages (Section~\ref{sec:netval}).
 \end{enumerate}
 
