@@ -4,23 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Smart Agriculture IoT - Multi-Node Command Center</title>
-  <!-- Bootstrap 5 CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-  <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <!-- MQTT.js (Browser WebSockets) -->
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
       --bg-dark: #0f172a;
       --card-bg: #1e293b;
       --card-border: #334155;
-      --accent-green: #10b981;
-      --accent-blue: #38bdf8;
-      --accent-amber: #f59e0b;
-      --accent-red: #ef4444;
       --text-main: #f8fafc;
       --text-muted: #94a3b8;
     }
@@ -40,72 +32,18 @@
       border-radius: 12px;
       padding: 1.25rem;
       box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
-      transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
-    .custom-card:hover {
-      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
-    }
-    .metric-value {
-      font-size: 2.2rem;
-      font-weight: 700;
-      line-height: 1.1;
-    }
-    .metric-label {
-      font-size: 0.85rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-    }
-    .badge-online {
-      background-color: rgba(16, 185, 129, 0.2);
-      color: #34d399;
-      border: 1px solid #10b981;
-    }
-    .badge-offline {
-      background-color: rgba(239, 68, 68, 0.2);
-      color: #f87171;
-      border: 1px solid #ef4444;
-    }
-    .badge-running {
-      background-color: rgba(245, 158, 11, 0.2);
-      color: #fbbf24;
-      border: 1px solid #f59e0b;
-    }
-    .progress-custom {
-      height: 10px;
-      background-color: #334155;
-      border-radius: 5px;
-      overflow: hidden;
-    }
-    .table-dark-custom {
-      color: var(--text-main);
-      background-color: transparent;
-    }
-    .table-dark-custom td, .table-dark-custom th {
-      border-color: var(--card-border);
-      padding: 0.6rem 0.75rem;
-    }
-    .log-container {
-      max-height: 250px;
-      overflow-y: auto;
-      font-family: "Courier New", monospace;
-      font-size: 0.85rem;
-    }
-    .btn-actuator {
-      font-weight: 600;
-      border-radius: 8px;
-      padding: 0.6rem 1.2rem;
-      transition: all 0.2s ease;
-    }
-    .node-icon-box {
-      width: 44px;
-      height: 44px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.25rem;
-    }
+    .metric-value { font-size: 2.2rem; font-weight: 700; line-height: 1.1; }
+    .metric-label { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .badge-online { background-color: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
+    .badge-offline { background-color: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; }
+    .badge-running { background-color: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; }
+    .progress-custom { height: 10px; background-color: #334155; border-radius: 5px; overflow: hidden; }
+    .table-dark-custom { color: var(--text-main); background-color: transparent; }
+    .table-dark-custom td, .table-dark-custom th { border-color: var(--card-border); padding: 0.6rem 0.75rem; }
+    .log-container { max-height: 250px; overflow-y: auto; font-family: "Courier New", monospace; font-size: 0.85rem; }
+    .btn-actuator { font-weight: 600; border-radius: 8px; padding: 0.6rem 1.2rem; transition: all 0.2s ease; }
+    .node-icon-box { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; }
   </style>
 </head>
 <body class="pb-5">
@@ -115,11 +53,11 @@
     <div class="container-fluid">
       <span class="navbar-brand fw-bold d-flex align-items-center">
         <i class="fa-solid fa-leaf text-success me-2 fs-4"></i>
-        <span>Smart Agriculture IoT <span class="badge bg-secondary ms-2 fs-6">Cloud WSS v2.0</span></span>
+        <span>Smart Agriculture IoT <span class="badge bg-secondary ms-2 fs-6">Cloud WSS v2.1</span></span>
       </span>
       <div class="d-flex align-items-center gap-3 flex-wrap">
         <span class="text-muted small"><i class="fa-solid fa-wifi text-primary me-1"></i> Broker: <strong class="text-white">wss://broker.hivemq.com:8884/mqtt</strong></span>
-        <span id="global-status-badge" class="badge badge-running px-3 py-2">Connecting to MQTT...</span>
+        <span id="global-status-badge" class="badge badge-running px-3 py-2">Connecting...</span>
       </div>
     </div>
   </nav>
@@ -203,7 +141,7 @@
               <div class="metric-label">Precision Irrigation Mode</div>
               <div class="metric-value mt-1" id="kpi-irrigation-state">IDLE</div>
             </div>
-            <div class="node-icon-box bg-primary bg-opacity-10 text-primary" id="kpi-irrigation-icon">
+            <div class="node-icon-box bg-primary bg-opacity-10 text-primary">
               <i class="fa-solid fa-faucet-drip"></i>
             </div>
           </div>
@@ -253,21 +191,21 @@
           </div>
           <ul class="list-unstyled small text-muted mb-3">
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
-              <span>Controller:</span> <span class="text-white">ESP32 DevKit V1</span>
+              <span>Controller:</span> <span class="text-white">ESP32 DevKit (Watchdog)</span>
             </li>
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
-              <span>Sensors:</span> <span class="text-white">DHT22, Soil ADC, LDR</span>
+              <span>Sensors:</span> <span id="n1-sensor-health" class="text-white">DHT22, Soil ADC, LDR</span>
             </li>
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
               <span>Valve Solenoid:</span> <span id="n1-valve-state" class="fw-bold text-white">Closed</span>
             </li>
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
-              <span>Battery:</span> <span id="n1-battery" class="text-white">3.95 V</span>
+              <span>Sunlight:</span> <span id="n1-lux" class="text-white">-- Lux</span>
             </li>
           </ul>
           <div class="d-grid gap-2">
             <button id="btn-toggle-valve" onclick="toggleValve()" class="btn btn-outline-success btn-actuator">
-              <i class="fa-solid fa-faucet me-1"></i> Toggle Valve A
+              <i class="fa-solid fa-faucet me-1"></i> Toggle Valve A (via Gateway)
             </button>
           </div>
         </div>
@@ -282,10 +220,10 @@
           </div>
           <ul class="list-unstyled small text-muted mb-3">
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
-              <span>Controller:</span> <span class="text-white">ESP32 DevKit V1</span>
+              <span>Controller:</span> <span class="text-white">ESP32 DevKit (Watchdog)</span>
             </li>
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
-              <span>Sensors:</span> <span class="text-white">HC-SR04, Rain, DHT22</span>
+              <span>Sensors:</span> <span id="n2-sensor-health" class="text-white">HC-SR04, Rain, DHT22</span>
             </li>
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
               <span>Precipitation:</span> <span id="n2-rain-state" class="fw-bold text-white">Clear / Dry</span>
@@ -296,7 +234,7 @@
           </ul>
           <div class="d-grid gap-2">
             <button id="btn-toggle-pump" onclick="togglePump()" class="btn btn-outline-info btn-actuator">
-              <i class="fa-solid fa-arrows-spin me-1"></i> Toggle Main Pump
+              <i class="fa-solid fa-arrows-spin me-1"></i> Toggle Main Pump (via Gateway)
             </button>
           </div>
         </div>
@@ -311,10 +249,10 @@
           </div>
           <ul class="list-unstyled small text-muted mb-3">
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
-              <span>Controller:</span> <span class="text-white">ESP32 + 16x2 I2C LCD</span>
+              <span>Control Mode:</span> <span id="gw-mode" class="text-success fw-bold">AUTO</span>
             </li>
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
-              <span>Decision Engine:</span> <span class="text-success fw-bold">Active (Autonomous)</span>
+              <span>Gateway Status:</span> <span id="gw-status-text" class="text-white">--</span>
             </li>
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
               <span>Emergency State:</span> <span id="gw-emerg-state" class="fw-bold text-success">Normal</span>
@@ -324,6 +262,9 @@
             </li>
           </ul>
           <div class="d-grid gap-2">
+            <button id="btn-toggle-mode" onclick="toggleMode()" class="btn btn-outline-warning btn-actuator">
+              <i class="fa-solid fa-sliders me-1"></i> Switch to Manual Mode
+            </button>
             <button id="btn-emergency-stop" onclick="toggleEmergencyStop()" class="btn btn-danger btn-actuator">
               <i class="fa-solid fa-triangle-exclamation me-1"></i> Emergency Kill-Switch
             </button>
@@ -337,7 +278,7 @@
       <div class="col-12">
         <div class="custom-card">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <h6 class="mb-0 fw-bold"><i class="fa-solid fa-clipboard-list text-secondary me-2"></i>Real-Time IoT Event & Decision Logs</h6>
+            <h6 class="mb-0 fw-bold"><i class="fa-solid fa-clipboard-list text-secondary me-2"></i>Real-Time IoT Event & Decision Logs (Edge-Triggered)</h6>
             <button class="btn btn-sm btn-outline-secondary" onclick="clearLogs()">Clear Logs</button>
           </div>
           <div class="log-container">
@@ -361,116 +302,67 @@
 
   </div>
 
-  <!-- JavaScript Logic (Direct MQTT over Secure WebSockets) -->
   <script>
     const BROKER_URL = 'wss://broker.hivemq.com:8884/mqtt';
-    const TOPIC_PREFIX = 'smartagri_elc4015';
-    const TOPIC_ZONE_A_TELEM = `${TOPIC_PREFIX}/zoneA/telemetry`;
-    const TOPIC_ZONE_B_TELEM = `${TOPIC_PREFIX}/zoneB/telemetry`;
-    const TOPIC_GATEWAY_TELEM = `${TOPIC_PREFIX}/gateway/telemetry`;
-    const TOPIC_ZONE_A_CMD = `${TOPIC_PREFIX}/zoneA/control`;
-    const TOPIC_ZONE_B_CMD = `${TOPIC_PREFIX}/zoneB/control`;
-    const TOPIC_GATEWAY_OVERRIDE = `${TOPIC_PREFIX}/gateway/override`;
+    const PREFIX = 'smartagri_elc4015';
+    const TOPIC_A_TELEM = `${PREFIX}/zoneA/telemetry`;
+    const TOPIC_B_TELEM = `${PREFIX}/zoneB/telemetry`;
+    const TOPIC_GW_TELEM = `${PREFIX}/gateway/telemetry`;
+    const TOPIC_A_STAT = `${PREFIX}/zoneA/status`;
+    const TOPIC_B_STAT = `${PREFIX}/zoneB/status`;
+    const TOPIC_GW_STAT = `${PREFIX}/gateway/status`;
+    const TOPIC_A_CMD = `${PREFIX}/zoneA/control`;
+    const TOPIC_B_CMD = `${PREFIX}/zoneB/control`;
+    const TOPIC_GW_OVERRIDE = `${PREFIX}/gateway/override`;
 
     const MAX_HISTORY = 40;
     const MAX_LOGS = 30;
     const OFFLINE_TIMEOUT_MS = 12000;
 
     const state = {
-      zoneA: {
-        temperature_c: 25.5, humidity_pct: 62.0, soil_moisture_pct: 42.0,
-        estimated_lux: 900, valve_state: 0, battery_volts: 3.95, last_seen: 0
-      },
-      zoneB: {
-        temperature_c: 26.8, humidity_pct: 58.0, reservoir_level_pct: 75.0,
-        water_depth_cm: 150.0, rain_detected: 0, pump_state: 0, alarm_active: 0, last_seen: 0
-      },
-      gateway: {
-        emergency_stop: 0, active_irrigation: 0, uptime_sec: 0, last_seen: 0
-      }
+      zoneA: { temperature_c: null, humidity_pct: null, soil_moisture_pct: null, estimated_lux: null, valve_state: 0, sensor_fault: 0, last_seen: 0, status_online: true },
+      zoneB: { temperature_c: null, humidity_pct: null, reservoir_level_pct: null, water_depth_cm: null, rain_detected: 0, pump_state: 0, alarm_active: 0, sensor_fault: 0, last_seen: 0, status_online: true },
+      gateway: { emergency_stop: 0, active_irrigation: 0, uptime_sec: 0, mode: 'auto', status: '--', note: '', last_seen: 0, status_online: true }
     };
 
+    const activeAlerts = {};
     const eventLogs = [];
-    const history = {
-      timestamps: [],
-      soil_moisture: [],
-      reservoir_level: [],
-      temperature: [],
-      humidity: []
-    };
+    const history = { timestamps: [], soil_moisture: [], reservoir_level: [], temperature: [], humidity: [] };
 
-    // --- Setup Chart.js ---
-    const ctxMoisture = document.getElementById('moistureChart').getContext('2d');
-    const moistureChart = new Chart(ctxMoisture, {
+    // --- Chart.js Setup ---
+    const moistureChart = new Chart(document.getElementById('moistureChart').getContext('2d'), {
       type: 'line',
       data: {
         labels: [],
         datasets: [
-          {
-            label: 'Soil Moisture (%)',
-            data: [],
-            borderColor: '#10b981',
-            backgroundColor: 'rgba(16, 185, 129, 0.1)',
-            fill: true,
-            tension: 0.3
-          },
-          {
-            label: 'Reservoir Level (%)',
-            data: [],
-            borderColor: '#38bdf8',
-            backgroundColor: 'rgba(56, 189, 248, 0.1)',
-            fill: true,
-            tension: 0.3
-          }
+          { label: 'Soil Moisture (%)', data: [], borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', fill: true, tension: 0.3 },
+          { label: 'Reservoir Level (%)', data: [], borderColor: '#38bdf8', backgroundColor: 'rgba(56, 189, 248, 0.1)', fill: true, tension: 0.3 }
         ]
       },
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
+        responsive: true, maintainAspectRatio: false,
         plugins: { legend: { labels: { color: '#94a3b8' } } },
-        scales: {
-          x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
-          y: { min: 0, max: 100, ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
-        }
+        scales: { x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }, y: { min: 0, max: 100, ticks: { color: '#94a3b8' }, grid: { color: '#334155' } } }
       }
     });
 
-    const ctxWeather = document.getElementById('weatherChart').getContext('2d');
-    const weatherChart = new Chart(ctxWeather, {
+    const weatherChart = new Chart(document.getElementById('weatherChart').getContext('2d'), {
       type: 'line',
       data: {
         labels: [],
         datasets: [
-          {
-            label: 'Temperature (°C)',
-            data: [],
-            borderColor: '#f59e0b',
-            borderWidth: 2,
-            tension: 0.3
-          },
-          {
-            label: 'Humidity (%)',
-            data: [],
-            borderColor: '#818cf8',
-            borderWidth: 2,
-            tension: 0.3
-          }
+          { label: 'Temperature (°C)', data: [], borderColor: '#f59e0b', borderWidth: 2, tension: 0.3 },
+          { label: 'Humidity (%)', data: [], borderColor: '#818cf8', borderWidth: 2, tension: 0.3 }
         ]
       },
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
+        responsive: true, maintainAspectRatio: false,
         plugins: { legend: { labels: { color: '#94a3b8' } } },
-        scales: {
-          x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
-          y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
-        }
+        scales: { x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }, y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } } }
       }
     });
 
-    function nowTimeStr() {
-      return new Date().toTimeString().slice(0, 8);
-    }
+    function nowTimeStr() { return new Date().toTimeString().slice(0, 8); }
 
     function addEventLog(source, message, severity = 'info') {
       eventLogs.unshift({ time: nowTimeStr(), source, message, severity });
@@ -478,10 +370,18 @@
       renderLogs();
     }
 
-    function clearLogs() {
-      eventLogs.length = 0;
-      renderLogs();
+    function setAlertEdge(key, active, source, onMsg, offMsg, severity = 'warning') {
+      const prev = !!activeAlerts[key];
+      if (active && !prev) {
+        activeAlerts[key] = true;
+        addEventLog(source, onMsg, severity);
+      } else if (!active && prev) {
+        activeAlerts[key] = false;
+        if (offMsg) addEventLog(source, offMsg, 'info');
+      }
     }
+
+    function clearLogs() { eventLogs.length = 0; renderLogs(); }
 
     function renderLogs() {
       const tbody = document.getElementById('event-log-tbody');
@@ -490,65 +390,69 @@
         return;
       }
       tbody.innerHTML = eventLogs.map(l => {
-        let badgeClass = 'text-info';
-        if (l.severity === 'warning') badgeClass = 'text-warning';
-        if (l.severity === 'danger') badgeClass = 'text-danger';
-        return `<tr>
-          <td class="text-muted">${l.time}</td>
-          <td><strong>${l.source}</strong></td>
-          <td>${l.message}</td>
-          <td class="${badgeClass}">${l.severity.toUpperCase()}</td>
-        </tr>`;
+        const cls = l.severity === 'danger' ? 'text-danger' : (l.severity === 'warning' ? 'text-warning' : 'text-info');
+        return `<tr><td class="text-muted">${l.time}</td><td><strong>${l.source}</strong></td><td>${l.message}</td><td class="${cls}">${l.severity.toUpperCase()}</td></tr>`;
       }).join('');
+    }
+
+    function isNodeOnline(n, now) {
+      return n.status_online && n.last_seen > 0 && (now - n.last_seen) < OFFLINE_TIMEOUT_MS;
     }
 
     function updateUI() {
       const now = Date.now();
-      const zA = state.zoneA;
-      const zB = state.zoneB;
-      const gw = state.gateway;
+      const zA = state.zoneA, zB = state.zoneB, gw = state.gateway;
 
       // Zone A
-      document.getElementById('kpi-moisture').innerText = zA.soil_moisture_pct + '%';
-      document.getElementById('bar-moisture').style.width = zA.soil_moisture_pct + '%';
-      document.getElementById('moist-status-text').innerText = zA.soil_moisture_pct < 35 ? 'Dry (Needs Water)' : 'Good';
-      document.getElementById('kpi-lux').innerText = zA.estimated_lux + ' Lux';
-      document.getElementById('n1-battery').innerText = zA.battery_volts + ' V';
+      const moist = zA.soil_moisture_pct;
+      document.getElementById('kpi-moisture').innerText = moist !== null ? `${moist}%` : '--%';
+      document.getElementById('bar-moisture').style.width = moist !== null ? `${moist}%` : '0%';
+      document.getElementById('moist-status-text').innerText = moist === null ? 'Waiting...' : (moist < 35 ? 'Dry (Needs Water)' : 'Good');
+      document.getElementById('kpi-lux').innerText = zA.estimated_lux !== null ? `${zA.estimated_lux} Lux` : '-- Lux';
+      document.getElementById('n1-lux').innerText = zA.estimated_lux !== null ? `${zA.estimated_lux} Lux` : '-- Lux';
       document.getElementById('n1-valve-state').innerText = zA.valve_state ? 'OPEN (Active)' : 'Closed';
       document.getElementById('status-valve').innerText = zA.valve_state ? 'OPEN' : 'CLOSED';
+      document.getElementById('n1-sensor-health').innerText = zA.sensor_fault ? 'DHT22 FAULT' : 'DHT22, Soil ADC, LDR';
+      document.getElementById('n1-sensor-health').className = zA.sensor_fault ? 'text-danger fw-bold' : 'text-white';
 
-      const n1Online = (now - zA.last_seen) < OFFLINE_TIMEOUT_MS;
-      const n1Badge = document.getElementById('badge-node1');
-      n1Badge.className = n1Online ? 'badge badge-online' : 'badge badge-offline';
-      n1Badge.innerText = n1Online ? 'Online' : 'Offline';
+      const n1Online = isNodeOnline(zA, now);
+      document.getElementById('badge-node1').className = n1Online ? 'badge badge-online' : 'badge badge-offline';
+      document.getElementById('badge-node1').innerText = n1Online ? 'Online' : 'Offline';
 
       // Zone B
-      document.getElementById('kpi-reservoir').innerText = zB.reservoir_level_pct + '%';
-      document.getElementById('bar-reservoir').style.width = zB.reservoir_level_pct + '%';
-      document.getElementById('kpi-depth').innerText = zB.water_depth_cm + ' cm';
-      document.getElementById('tank-status-text').innerText = zB.reservoir_level_pct < 15 ? 'CRITICAL LOW' : 'Normal';
-      document.getElementById('kpi-temp').innerText = zB.temperature_c;
-      document.getElementById('kpi-hum').innerText = zB.humidity_pct + '%';
+      const res = zB.reservoir_level_pct;
+      document.getElementById('kpi-reservoir').innerText = res !== null ? `${res}%` : '--%';
+      document.getElementById('bar-reservoir').style.width = res !== null ? `${res}%` : '0%';
+      document.getElementById('kpi-depth').innerText = zB.water_depth_cm !== null ? `${zB.water_depth_cm} cm` : '-- cm';
+      document.getElementById('tank-status-text').innerText = res === null ? 'Waiting...' : (res < 15 ? 'CRITICAL LOW' : 'Normal');
+      document.getElementById('kpi-temp').innerText = zB.temperature_c !== null ? zB.temperature_c : (zA.temperature_c !== null ? zA.temperature_c : '--');
+      document.getElementById('kpi-hum').innerText = zB.humidity_pct !== null ? `${zB.humidity_pct}%` : (zA.humidity_pct !== null ? `${zA.humidity_pct}%` : '--%');
       document.getElementById('n2-rain-state').innerText = zB.rain_detected ? 'RAIN FALLING' : 'Clear / Dry';
       document.getElementById('n2-pump-state').innerText = zB.pump_state ? 'RUNNING' : 'Standby';
       document.getElementById('status-pump').innerText = zB.pump_state ? 'RUNNING' : 'OFF';
+      document.getElementById('n2-sensor-health').innerText = zB.sensor_fault ? 'SENSOR FAULT' : 'HC-SR04, Rain, DHT22';
+      document.getElementById('n2-sensor-health').className = zB.sensor_fault ? 'text-danger fw-bold' : 'text-white';
 
-      const n2Online = (now - zB.last_seen) < OFFLINE_TIMEOUT_MS;
-      const n2Badge = document.getElementById('badge-node2');
-      n2Badge.className = n2Online ? 'badge badge-online' : 'badge badge-offline';
-      n2Badge.innerText = n2Online ? 'Online' : 'Offline';
+      const n2Online = isNodeOnline(zB, now);
+      document.getElementById('badge-node2').className = n2Online ? 'badge badge-online' : 'badge badge-offline';
+      document.getElementById('badge-node2').innerText = n2Online ? 'Online' : 'Offline';
 
       // Gateway
+      const isManual = (gw.mode || 'auto') === 'manual';
+      document.getElementById('gw-mode').innerText = isManual ? 'MANUAL' : 'AUTO';
+      document.getElementById('gw-mode').className = isManual ? 'text-warning fw-bold' : 'text-success fw-bold';
+      document.getElementById('btn-toggle-mode').innerHTML = isManual
+        ? '<i class="fa-solid fa-robot me-1"></i> Switch to Auto Mode'
+        : '<i class="fa-solid fa-sliders me-1"></i> Switch to Manual Mode';
+      document.getElementById('gw-status-text').innerText = gw.status || '--';
       document.getElementById('gw-emerg-state').innerText = gw.emergency_stop ? 'EMERGENCY HALTED' : 'Normal';
       document.getElementById('gw-emerg-state').className = gw.emergency_stop ? 'fw-bold text-danger' : 'fw-bold text-success';
-      document.getElementById('gw-uptime').innerText = gw.uptime_sec + ' sec';
+      document.getElementById('gw-uptime').innerText = `${gw.uptime_sec} sec`;
 
-      const gwOnline = (now - gw.last_seen) < OFFLINE_TIMEOUT_MS;
-      const gwBadge = document.getElementById('badge-gateway');
-      gwBadge.className = gwOnline ? 'badge badge-online' : 'badge badge-offline';
-      gwBadge.innerText = gwOnline ? 'Online' : 'Offline';
+      const gwOnline = isNodeOnline(gw, now);
+      document.getElementById('badge-gateway').className = gwOnline ? 'badge badge-online' : 'badge badge-offline';
+      document.getElementById('badge-gateway').innerText = gwOnline ? 'Online' : 'Offline';
 
-      // Irrigation State KPI
       const irrState = document.getElementById('kpi-irrigation-state');
       if (gw.emergency_stop) {
         irrState.innerText = 'EMERGENCY STOP';
@@ -556,6 +460,9 @@
       } else if (zA.valve_state && zB.pump_state) {
         irrState.innerText = 'IRRIGATING';
         irrState.className = 'metric-value text-warning mt-1';
+      } else if (isManual) {
+        irrState.innerText = 'MANUAL';
+        irrState.className = 'metric-value text-info mt-1';
       } else {
         irrState.innerText = 'IDLE';
         irrState.className = 'metric-value text-secondary mt-1';
@@ -574,20 +481,15 @@
       weatherChart.update();
     }
 
-    // --- Connect directly to HiveMQ via Secure WebSockets ---
+    // --- MQTT over Secure WebSockets ---
     const clientId = 'Agri-GitHubUI-' + Math.random().toString(16).slice(2, 10);
-    const mqttClient = mqtt.connect(BROKER_URL, {
-      clientId,
-      clean: true,
-      reconnectPeriod: 3000
-    });
-
+    const mqttClient = mqtt.connect(BROKER_URL, { clientId, clean: true, reconnectPeriod: 3000 });
     const globalBadge = document.getElementById('global-status-badge');
 
     mqttClient.on('connect', () => {
       globalBadge.className = 'badge badge-online px-3 py-2';
       globalBadge.innerText = 'MQTT Connected';
-      mqttClient.subscribe(`${TOPIC_PREFIX}/#`);
+      mqttClient.subscribe(`${PREFIX}/#`);
       addEventLog('Cloud Dashboard', 'Connected to HiveMQ Broker via WSS', 'info');
     });
 
@@ -603,85 +505,103 @@
 
     mqttClient.on('message', (topic, payload) => {
       let data;
-      try {
-        data = JSON.parse(payload.toString());
-      } catch (e) {
-        return;
-      }
-
+      try { data = JSON.parse(payload.toString()); } catch (e) { return; }
       const now = Date.now();
-      if (topic === TOPIC_ZONE_A_TELEM) {
+
+      if (topic === TOPIC_A_STAT) {
+        state.zoneA.status_online = (data.status === 'online');
+        if (!state.zoneA.status_online) addEventLog('Zone A Node', 'LWT: Zone A went offline', 'danger');
+      } else if (topic === TOPIC_B_STAT) {
+        state.zoneB.status_online = (data.status === 'online');
+        if (!state.zoneB.status_online) addEventLog('Zone B Node', 'LWT: Zone B went offline', 'danger');
+      } else if (topic === TOPIC_GW_STAT) {
+        state.gateway.status_online = (data.status === 'online');
+        if (!state.gateway.status_online) addEventLog('Edge Gateway', 'LWT: Gateway went offline', 'danger');
+      } else if (topic === TOPIC_A_TELEM) {
         Object.assign(state.zoneA, data);
         state.zoneA.last_seen = now;
+        state.zoneA.status_online = true;
 
-        const moist = parseFloat(data.soil_moisture_pct || 0);
-        const temp = parseFloat(data.temperature_c || 0);
-        const hum = parseFloat(data.humidity_pct || 0);
+        if (data.soil_moisture_pct !== null && data.soil_moisture_pct !== undefined) {
+          const moist = parseFloat(data.soil_moisture_pct);
+          const temp = parseFloat(data.temperature_c ?? state.zoneB.temperature_c ?? 0);
+          const hum = parseFloat(data.humidity_pct ?? state.zoneB.humidity_pct ?? 0);
+          const res = parseFloat(state.zoneB.reservoir_level_pct ?? 0);
 
-        history.timestamps.push(nowTimeStr());
-        history.soil_moisture.push(moist);
-        history.temperature.push(temp);
-        history.humidity.push(hum);
-        history.reservoir_level.push(parseFloat(state.zoneB.reservoir_level_pct || 0));
-
-        if (history.timestamps.length > MAX_HISTORY) {
-          history.timestamps.shift();
-          history.soil_moisture.shift();
-          history.temperature.shift();
-          history.humidity.shift();
-          history.reservoir_level.shift();
+          history.timestamps.push(nowTimeStr());
+          history.soil_moisture.push(moist);
+          history.reservoir_level.push(res);
+          history.temperature.push(temp);
+          history.humidity.push(hum);
+          if (history.timestamps.length > MAX_HISTORY) {
+            history.timestamps.shift(); history.soil_moisture.shift(); history.reservoir_level.shift();
+            history.temperature.shift(); history.humidity.shift();
+          }
+          updateCharts();
+          setAlertEdge('soil_dry', moist < 35.0, 'Zone A Node',
+            `Soil Moisture Low: ${moist.toFixed(1)}% (< 35%)`,
+            `Soil Moisture recovered: ${moist.toFixed(1)}%`, 'warning');
         }
-        updateCharts();
+        setAlertEdge('zoneA_fault', !!data.sensor_fault, 'Zone A Node',
+          'Sensor Fault: DHT22 read failed', 'Zone A DHT22 sensor recovered', 'danger');
 
-        if (moist < 35.0) {
-          addEventLog('Zone A Node', `Soil Moisture Critical: ${moist.toFixed(1)}%`, 'warning');
-        }
-      } else if (topic === TOPIC_ZONE_B_TELEM) {
+      } else if (topic === TOPIC_B_TELEM) {
         Object.assign(state.zoneB, data);
         state.zoneB.last_seen = now;
+        state.zoneB.status_online = true;
 
-        const resPct = parseFloat(data.reservoir_level_pct || 0);
-        const rain = parseInt(data.rain_detected || 0, 10);
-        if (resPct < 15.0) {
-          addEventLog('Zone B Node', `Reservoir Alert: Critical level ${resPct.toFixed(1)}% (<15%)!`, 'danger');
+        if (data.reservoir_level_pct !== null && data.reservoir_level_pct !== undefined) {
+          const resPct = parseFloat(data.reservoir_level_pct);
+          setAlertEdge('tank_low', resPct < 15.0, 'Zone B Node',
+            `Reservoir Critical: ${resPct.toFixed(1)}% (< 15%)`,
+            `Reservoir level recovered: ${resPct.toFixed(1)}%`, 'danger');
         }
-        if (rain === 1) {
-          addEventLog('Zone B Node', 'Precipitation Alert: Rain detected on field sensor!', 'warning');
-        }
-      } else if (topic === TOPIC_GATEWAY_TELEM) {
+        setAlertEdge('rain', !!data.rain_detected, 'Zone B Node',
+          'Rain detected on field sensor — irrigation inhibited',
+          'Rain stopped — field clear', 'warning');
+        setAlertEdge('zoneB_fault', !!data.sensor_fault, 'Zone B Node',
+          'Sensor Fault: Ultrasonic/DHT22 read failed', 'Zone B sensors recovered', 'danger');
+
+      } else if (topic === TOPIC_GW_TELEM) {
         Object.assign(state.gateway, data);
         state.gateway.last_seen = now;
+        state.gateway.status_online = true;
       }
 
       updateUI();
     });
 
-    // --- Manual Control Publishers ---
+    // --- Control Commands (routed through Gateway single-controller) ---
     function toggleValve() {
-      const newState = state.zoneA.valve_state ? 0 : 1;
-      mqttClient.publish(TOPIC_ZONE_A_CMD, JSON.stringify({ valve: newState }));
-      addEventLog('Cloud Dashboard', `Manual Override: Valve A switched to ${newState ? 'OPEN' : 'CLOSED'}`, 'info');
+      const next = state.zoneA.valve_state ? 0 : 1;
+      mqttClient.publish(TOPIC_GW_OVERRIDE, JSON.stringify({ mode: 'manual', valve: next }));
+      addEventLog('Cloud Dashboard', `Manual Override -> Gateway: Valve A ${next ? 'OPEN' : 'CLOSED'}`, 'info');
     }
 
     function togglePump() {
-      const newState = state.zoneB.pump_state ? 0 : 1;
-      mqttClient.publish(TOPIC_ZONE_B_CMD, JSON.stringify({ pump: newState }));
-      addEventLog('Cloud Dashboard', `Manual Override: Main Pump switched to ${newState ? 'ON' : 'OFF'}`, 'info');
+      const next = state.zoneB.pump_state ? 0 : 1;
+      mqttClient.publish(TOPIC_GW_OVERRIDE, JSON.stringify({ mode: 'manual', pump: next }));
+      addEventLog('Cloud Dashboard', `Manual Override -> Gateway: Main Pump ${next ? 'ON' : 'OFF'}`, 'info');
+    }
+
+    function toggleMode() {
+      const nextMode = (state.gateway.mode === 'manual') ? 'auto' : 'manual';
+      mqttClient.publish(TOPIC_GW_OVERRIDE, JSON.stringify({ mode: nextMode }));
+      addEventLog('Cloud Dashboard', `Gateway Mode switched to ${nextMode.toUpperCase()}`, 'info');
     }
 
     function toggleEmergencyStop() {
-      const newStop = state.gateway.emergency_stop ? 0 : 1;
-      mqttClient.publish(TOPIC_GATEWAY_OVERRIDE, JSON.stringify({ emergency_stop: newStop }));
-      if (newStop) {
-        mqttClient.publish(TOPIC_ZONE_A_CMD, JSON.stringify({ valve: 0 }));
-        mqttClient.publish(TOPIC_ZONE_B_CMD, JSON.stringify({ pump: 0 }));
+      const nextStop = state.gateway.emergency_stop ? 0 : 1;
+      mqttClient.publish(TOPIC_GW_OVERRIDE, JSON.stringify({ emergency_stop: nextStop }));
+      if (nextStop) {
+        mqttClient.publish(TOPIC_A_CMD, JSON.stringify({ valve: 0 }));
+        mqttClient.publish(TOPIC_B_CMD, JSON.stringify({ pump: 0 }));
         addEventLog('Cloud Dashboard', 'CRITICAL: Global Emergency Stop Triggered!', 'danger');
       } else {
         addEventLog('Cloud Dashboard', 'Global Emergency Stop Cleared.', 'info');
       }
     }
 
-    // Refresh online/offline badges every 2 seconds
     setInterval(updateUI, 2000);
   </script>
 </body>

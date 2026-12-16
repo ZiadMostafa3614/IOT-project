@@ -259,9 +259,6 @@
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
               <span>Valve Solenoid:</span> <span id="n1-valve-state" class="fw-bold text-white">Closed</span>
             </li>
-            <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
-              <span>Battery:</span> <span id="n1-battery" class="text-white">3.95 V</span>
-            </li>
           </ul>
           <div class="d-grid gap-2">
             <button id="btn-toggle-valve" onclick="toggleValve()" class="btn btn-outline-success btn-actuator">
@@ -312,7 +309,10 @@
               <span>Controller:</span> <span class="text-white">ESP32 + 16x2 I2C LCD</span>
             </li>
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
-              <span>Decision Engine:</span> <span class="text-success fw-bold">Active (Autonomous)</span>
+              <span>Decision Engine:</span> <span id="gw-mode" class="text-success fw-bold">AUTO</span>
+            </li>
+            <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
+              <span>Gateway Status:</span> <span id="gw-status" class="text-white">--</span>
             </li>
             <li class="d-flex justify-content-between py-1 border-bottom border-secondary">
               <span>Emergency State:</span> <span id="gw-emerg-state" class="fw-bold text-success">Normal</span>
@@ -322,6 +322,9 @@
             </li>
           </ul>
           <div class="d-grid gap-2">
+            <button id="btn-mode" onclick="toggleMode()" class="btn btn-outline-primary btn-actuator">
+              <i class="fa-solid fa-hand me-1"></i> Switch to Manual Mode
+            </button>
             <button id="btn-emergency-stop" onclick="toggleEmergencyStop()" class="btn btn-danger btn-actuator">
               <i class="fa-solid fa-triangle-exclamation me-1"></i> Emergency Kill-Switch
             </button>
@@ -361,6 +364,7 @@
 
   <!-- JavaScript Logic -->
   <script>
+    let currentMode = 'auto';
     let currentValveState = 0;
     let currentPumpState = 0;
     let currentEmergencyState = 0;
@@ -441,12 +445,13 @@
         const data = await res.json();
         const s = data.state;
 
-        // Zone A
-        document.getElementById('kpi-moisture').innerText = s.zoneA.soil_moisture_pct + '%';
-        document.getElementById('bar-moisture').style.width = s.zoneA.soil_moisture_pct + '%';
-        document.getElementById('moist-status-text').innerText = s.zoneA.soil_moisture_pct < 35 ? 'Dry (Needs Water)' : 'Good';
-        document.getElementById('kpi-lux').innerText = s.zoneA.estimated_lux + ' Lux';
-        document.getElementById('n1-battery').innerText = s.zoneA.battery_volts + ' V';
+        // Zone A (values of an offline node are shown as "--", never as stale data)
+        const aOn = s.zoneA.is_online, bOn = s.zoneB.is_online;
+        const f = (v, on, suffix='') => (on && v !== null && v !== undefined) ? v + suffix : '--';
+        document.getElementById('kpi-moisture').innerText = f(s.zoneA.soil_moisture_pct, aOn, '%');
+        document.getElementById('bar-moisture').style.width = (aOn ? (s.zoneA.soil_moisture_pct || 0) : 0) + '%';
+        document.getElementById('moist-status-text').innerText = !aOn ? 'Node offline' : (s.zoneA.soil_moisture_pct < 35 ? 'Dry (Needs Water)' : 'Good');
+        document.getElementById('kpi-lux').innerText = f(s.zoneA.estimated_lux, aOn, ' Lux (est.)');
         currentValveState = s.zoneA.valve_state;
         document.getElementById('n1-valve-state').innerText = currentValveState ? 'OPEN (Active)' : 'Closed';
         document.getElementById('status-valve').innerText = currentValveState ? 'OPEN' : 'CLOSED';
@@ -461,12 +466,13 @@
         }
 
         // Zone B
-        document.getElementById('kpi-reservoir').innerText = s.zoneB.reservoir_level_pct + '%';
-        document.getElementById('bar-reservoir').style.width = s.zoneB.reservoir_level_pct + '%';
-        document.getElementById('kpi-depth').innerText = s.zoneB.water_depth_cm + ' cm';
-        document.getElementById('tank-status-text').innerText = s.zoneB.reservoir_level_pct < 15 ? 'CRITICAL LOW' : 'Normal';
-        document.getElementById('kpi-temp').innerText = s.zoneB.temperature_c;
-        document.getElementById('kpi-hum').innerText = s.zoneB.humidity_pct + '%';
+        document.getElementById('kpi-reservoir').innerText = f(s.zoneB.reservoir_level_pct, bOn, '%');
+        document.getElementById('bar-reservoir').style.width = (bOn ? (s.zoneB.reservoir_level_pct || 0) : 0) + '%';
+        document.getElementById('kpi-depth').innerText = f(s.zoneB.water_depth_cm, bOn, ' cm');
+        document.getElementById('tank-status-text').innerText = !bOn ? 'Node offline' :
+          (s.zoneB.sensor_fault ? 'SENSOR FAULT' : (s.zoneB.alarm_active ? 'CRITICAL LOW' : 'Normal'));
+        document.getElementById('kpi-temp').innerText = f(s.zoneB.temperature_c, bOn);
+        document.getElementById('kpi-hum').innerText = f(s.zoneB.humidity_pct, bOn, '%');
         document.getElementById('n2-rain-state').innerText = s.zoneB.rain_detected ? 'RAIN FALLING' : 'Clear / Dry';
         currentPumpState = s.zoneB.pump_state;
         document.getElementById('n2-pump-state').innerText = currentPumpState ? 'RUNNING' : 'Standby';
@@ -486,6 +492,13 @@
         document.getElementById('gw-emerg-state').innerText = currentEmergencyState ? 'EMERGENCY HALTED' : 'Normal';
         document.getElementById('gw-emerg-state').className = currentEmergencyState ? 'fw-bold text-danger' : 'fw-bold text-success';
         document.getElementById('gw-uptime').innerText = s.gateway.uptime_sec + ' sec';
+        currentMode = s.gateway.mode || 'auto';
+        document.getElementById('gw-mode').innerText = currentMode.toUpperCase();
+        document.getElementById('gw-status').innerText = s.gateway.status || '--';
+        document.getElementById('gw-status').title = s.gateway.note || '';
+        document.getElementById('btn-mode').innerHTML = currentMode === 'auto'
+          ? '<i class="fa-solid fa-hand me-1"></i> Switch to Manual Mode'
+          : '<i class="fa-solid fa-robot me-1"></i> Return to Auto Mode';
 
         const gwBadge = document.getElementById('badge-gateway');
         if (s.gateway.is_online) {
@@ -537,6 +550,7 @@
       }
     }
 
+    const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     function renderLogs(logs) {
       const tbody = document.getElementById('event-log-tbody');
       if (!logs || logs.length === 0) return;
@@ -545,44 +559,33 @@
         if (l.severity === 'warning') badgeClass = 'text-warning';
         if (l.severity === 'danger') badgeClass = 'text-danger';
         return `<tr>
-          <td class="text-muted">${l.time}</td>
-          <td><strong>${l.source}</strong></td>
-          <td>${l.message}</td>
-          <td class="${badgeClass}">${l.severity.toUpperCase()}</td>
+          <td class="text-muted">${esc(l.time)}</td>
+          <td><strong>${esc(l.source)}</strong></td>
+          <td>${esc(l.message)}</td>
+          <td class="${badgeClass}">${esc(l.severity.toUpperCase())}</td>
         </tr>`;
       }).join('');
     }
 
-    // --- Control Handlers ---
-    async function toggleValve() {
-      const newState = currentValveState ? 0 : 1;
-      await fetch('/api/control/valve', {
+    // --- Control Handlers (token printed in the backend console is required) ---
+    async function apiPost(url, body) {
+      let token = sessionStorage.getItem('agri_token') || prompt('Enter the control token printed by the backend:');
+      if (!token) return;
+      const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state: newState })
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': token },
+        body: JSON.stringify(body)
       });
+      if (res.status === 401) { sessionStorage.removeItem('agri_token'); alert('Wrong control token.'); return; }
+      sessionStorage.setItem('agri_token', token);
+      if (res.status === 429) { alert('Too many commands - wait a moment.'); return; }
+      if (!res.ok) { const e = await res.json().catch(() => ({})); alert('Command rejected: ' + (e.error || res.status)); return; }
       fetchState();
     }
-
-    async function togglePump() {
-      const newState = currentPumpState ? 0 : 1;
-      await fetch('/api/control/pump', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state: newState })
-      });
-      fetchState();
-    }
-
-    async function toggleEmergencyStop() {
-      const newState = currentEmergencyState ? 0 : 1;
-      await fetch('/api/control/emergency', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ emergency_stop: newState })
-      });
-      fetchState();
-    }
+    const toggleValve = () => apiPost('/api/control/valve', { state: currentValveState ? 0 : 1 });
+    const togglePump  = () => apiPost('/api/control/pump',  { state: currentPumpState ? 0 : 1 });
+    const toggleMode  = () => apiPost('/api/control/mode',  { mode: currentMode === 'auto' ? 'manual' : 'auto' });
+    const toggleEmergencyStop = () => apiPost('/api/control/emergency', { emergency_stop: currentEmergencyState ? 0 : 1 });
 
     // Auto-refresh loop
     setInterval(fetchState, 1500);

@@ -1,298 +1,338 @@
 """
-Virtual Multi-Node IoT Simulator
-Simulates:
-  - Node 1: Zone A Crop Sensor Node (Soil Moisture, Temp, Humidity, Light, Valve)
-  - Node 2: Zone B Weather & Reservoir Node (Ultrasonic Water Level, Rain Sensor, Pump)
-  - Node 3: Edge Gateway Controller (Autonomous Rule Engine & Cross-Node Actuator Dispatch)
-Connects directly to the live MQTT Broker (broker.hivemq.com:1883)
-"""
+Virtual Multi-Node IoT Simulator  (Python mirror of the three ESP32 firmwares)
 
-import time
+Each node is an independent MQTT client. The gateway only knows what it RECEIVES over MQTT,
+exactly like the real Node 3 firmware (no shared memory), and implements the same rules:
+
+  1 emergency stop -> 2 stale/offline node -> 3 low reservoir (hysteresis 15/20 %) or sensor fault
+  -> 4 manual mode -> 5 rain interlock -> 6 soil hysteresis (start <35 %, stop >=65 %)
+
+Field nodes implement the local fail-safes: dead-man timer on the gateway heartbeat, pump
+lock-out on low water / ultrasonic fault, boot with actuators OFF, Last-Will status message.
+
+Fault injection (used for the report's test cases):
+  publish JSON to  <prefix>/sim/inject , e.g.
+    {"soil": 20}            force soil moisture to 20 %       {"rain": 1}   start rain
+    {"tank": 8}             force reservoir to 8 %            {"tank_fault": 1}  ultrasonic fault
+    {"kill": "gateway"}     stop the gateway (heartbeat lost) {"kill": "zoneA"}  stop Zone A node
+  or run with  --scenario  to execute the built-in scripted test sequence.
+
+Environment: MQTT_BROKER, MQTT_PORT, TOPIC_PREFIX, PERIOD (telemetry period in s, default 4)
+"""
 import json
+import os
 import random
+import sys
 import threading
+import time
+
 import paho.mqtt.client as mqtt
 
-BROKER = "broker.hivemq.com"
-PORT = 1883
+BROKER = os.getenv("MQTT_BROKER", "broker.hivemq.com")
+PORT = int(os.getenv("MQTT_PORT", "1883"))
+PREFIX = os.getenv("TOPIC_PREFIX", "smartagri_elc4015")
+PERIOD = float(os.getenv("PERIOD", "4"))                 # telemetry period (s)
+HEARTBEAT = PERIOD * 1.25                                # 5 s with the default period
+NODE_TIMEOUT = PERIOD * 3                                # 12 s
+DEADMAN = PERIOD * 5                                     # 20 s: field nodes close actuators
 
-TOPIC_ZONE_A_TELEM = "smartagri_elc4015/zoneA/telemetry"
-TOPIC_ZONE_A_CMD   = "smartagri_elc4015/zoneA/control"
-TOPIC_ZONE_A_STAT  = "smartagri_elc4015/zoneA/status"
-
-TOPIC_ZONE_B_TELEM = "smartagri_elc4015/zoneB/telemetry"
-TOPIC_ZONE_B_CMD   = "smartagri_elc4015/zoneB/control"
-TOPIC_ZONE_B_STAT  = "smartagri_elc4015/zoneB/status"
-
-TOPIC_GATEWAY_TELEM = "smartagri_elc4015/gateway/telemetry"
-TOPIC_GATEWAY_OVERRIDE = "smartagri_elc4015/gateway/override"
-
-# --- Simulation Physics Variables ---
-state = {
-    "zoneA_moisture": 32.0,   # Starts dry to demonstrate autonomous irrigation trigger!
-    "zoneA_temp": 26.5,
-    "zoneA_hum": 62.0,
-    "zoneA_light": 850,
-    "zoneA_valve": 0,
-
-    "zoneB_reservoir": 78.0,  # 78% capacity
-    "zoneB_depth_cm": 156.0,
-    "zoneB_rain": 0,
-    "zoneB_temp": 27.0,
-    "zoneB_hum": 55.0,
-    "zoneB_pump": 0,
-    "zoneB_alarm": 0,
-
-    "gateway_emergency": 0,
-    "gateway_uptime": 0
-}
+t = lambda leaf: f"{PREFIX}/{leaf}"
+A_TELEM, A_CMD, A_STAT = t("zoneA/telemetry"), t("zoneA/control"), t("zoneA/status")
+B_TELEM, B_CMD, B_STAT = t("zoneB/telemetry"), t("zoneB/control"), t("zoneB/status")
+GW_TELEM, GW_OVERRIDE, GW_STAT, INJECT = t("gateway/telemetry"), t("gateway/override"), t("gateway/status"), t("sim/inject")
 
 lock = threading.Lock()
+world = {"soil": 32.0, "rain": 0, "tank": 78.0, "tank_fault": 0,
+         "valve": 0, "pump": 0, "killed": set(), "alarm": 0}
 
-def create_client(client_id):
+
+def make_client(cid):
     if hasattr(mqtt, "CallbackAPIVersion"):
-        return mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id=client_id)
-    return mqtt.Client(client_id=client_id)
+        return mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"{cid}-{random.randint(1000, 9999)}")
+    return mqtt.Client(client_id=f"{cid}-{random.randint(1000, 9999)}")
 
-# ==============================================================================
-# Node 1 Simulation Thread (Zone A Crop Node)
-# ==============================================================================
-def node1_worker():
-    client = create_client(f"Sim-ZoneA-{random.randint(1000, 9999)}")
 
-    def on_connect(c, userdata, flags, rc):
-        print("[Sim-Node1-ZoneA] Connected to MQTT Broker.")
-        c.subscribe(TOPIC_ZONE_A_CMD)
-        c.publish(TOPIC_ZONE_A_STAT, json.dumps({"status": "online", "node": "ZONE_A"}))
+def log(tag, msg):
+    print(f"[{time.strftime('%H:%M:%S')}] [{tag}] {msg}", flush=True)
 
-    def on_message(c, userdata, msg):
+
+def sleep_until_dead(name):
+    return name in world["killed"]
+
+
+# ------------------------------------------------------------------ Node 1
+def node1():
+    c = make_client("Sim-ZoneA")
+    state = {"gw_seen": 0.0}
+    c.will_set(A_STAT, json.dumps({"status": "offline", "node": "ZONE_A"}), qos=1, retain=True)
+
+    def on_connect(cl, ud, fl, rc, props=None):
+        cl.subscribe([(A_CMD, 1), (GW_TELEM, 0)])
+        cl.publish(A_STAT, json.dumps({"status": "online", "node": "ZONE_A"}), qos=1, retain=True)
+
+    def on_message(cl, ud, msg):
+        if "zoneA" in world["killed"]:
+            return
         try:
-            payload = json.loads(msg.payload.decode())
-            if "valve" in payload:
-                with lock:
-                    state["zoneA_valve"] = int(payload["valve"])
-                print(f"[Sim-Node1-ZoneA] Received Actuator Command -> Valve set to {state['zoneA_valve']}")
-        except Exception as e:
-            pass
+            d = json.loads(msg.payload)
+        except ValueError:
+            return
+        if msg.topic == GW_TELEM:
+            state["gw_seen"] = time.time()
+        elif "valve" in d:
+            state["gw_seen"] = time.time()
+            with lock:
+                world["valve"] = 1 if d["valve"] == 1 else 0
+            log("Node1", f"command: valve -> {world['valve']}")
 
-    client.on_connect = on_connect
-    client.on_message = on_message
-    client.connect(BROKER, PORT, 60)
-    client.loop_start()
-
+    c.on_connect, c.on_message = on_connect, on_message
+    c.connect(BROKER, PORT, 30)
+    c.loop_start()
     while True:
+        if "zoneA" in world["killed"]:
+            c.loop_stop(); c.disconnect(); return    # abrupt death -> broker publishes Last Will
         with lock:
-            # Physics: If valve is OPEN, moisture increases; if CLOSED, moisture slowly evaporates
-            if state["zoneA_valve"] == 1:
-                state["zoneA_moisture"] = min(85.0, state["zoneA_moisture"] + random.uniform(3.5, 6.0))
-            else:
-                state["zoneA_moisture"] = max(18.0, state["zoneA_moisture"] - random.uniform(0.5, 1.2))
+            if world["valve"] and time.time() - state["gw_seen"] > DEADMAN:
+                world["valve"] = 0
+                log("Node1", "FAIL-SAFE: gateway heartbeat lost -> valve CLOSED")
+            world["soil"] = (min(85.0, world["soil"] + random.uniform(3.5, 6.0)) if world["valve"]
+                             else max(18.0, world["soil"] - random.uniform(0.5, 1.2)))
+            lux = int(800 + random.uniform(-50, 150))
+            msg = {"node_id": "ZONE_A", "temperature_c": round(26 + random.uniform(-0.5, 0.8), 1),
+                   "humidity_pct": round(60 + random.uniform(-2, 2), 1),
+                   "soil_moisture_pct": round(world["soil"], 1), "light_pct": round(lux / 12.0, 1),
+                   "estimated_lux": lux, "valve_state": world["valve"], "sensor_fault": 0,
+                   "timestamp_ms": int(time.time() * 1000)}
+        c.publish(A_TELEM, json.dumps(msg))
+        log("Node1", f"soil={msg['soil_moisture_pct']}% valve={msg['valve_state']}")
+        time.sleep(PERIOD)
 
-            # Small ambient fluctuations
-            state["zoneA_temp"] = round(26.0 + random.uniform(-0.5, 0.8), 1)
-            state["zoneA_hum"] = round(60.0 + random.uniform(-2.0, 2.0), 1)
-            state["zoneA_light"] = int(800 + random.uniform(-50, 150))
 
-            telemetry = {
-                "node_id": "ZONE_A",
-                "temperature_c": state["zoneA_temp"],
-                "humidity_pct": state["zoneA_hum"],
-                "soil_moisture_pct": round(state["zoneA_moisture"], 1),
-                "light_pct": round((state["zoneA_light"] / 1200.0) * 100, 1),
-                "estimated_lux": state["zoneA_light"],
-                "valve_state": state["zoneA_valve"],
-                "battery_volts": 3.95,
-                "timestamp_ms": int(time.time() * 1000)
-            }
+# ------------------------------------------------------------------ Node 2
+def node2():
+    c = make_client("Sim-ZoneB")
+    state = {"gw_seen": 0.0, "lockout": False}
+    c.will_set(B_STAT, json.dumps({"status": "offline", "node": "ZONE_B"}), qos=1, retain=True)
 
-        client.publish(TOPIC_ZONE_A_TELEM, json.dumps(telemetry))
-        print(f"[Sim-Node1-ZoneA -> MQTT] Moisture: {telemetry['soil_moisture_pct']}% | Valve: {telemetry['valve_state']}")
-        time.sleep(4)
+    def on_connect(cl, ud, fl, rc, props=None):
+        cl.subscribe([(B_CMD, 1), (GW_TELEM, 0)])
+        cl.publish(B_STAT, json.dumps({"status": "online", "node": "ZONE_B"}), qos=1, retain=True)
 
-# ==============================================================================
-# Node 2 Simulation Thread (Zone B Reservoir & Weather Station Node)
-# ==============================================================================
-def node2_worker():
-    client = create_client(f"Sim-ZoneB-{random.randint(1000, 9999)}")
-
-    def on_connect(c, userdata, flags, rc):
-        print("[Sim-Node2-ZoneB] Connected to MQTT Broker.")
-        c.subscribe(TOPIC_ZONE_B_CMD)
-        c.publish(TOPIC_ZONE_B_STAT, json.dumps({"status": "online", "node": "ZONE_B"}))
-
-    def on_message(c, userdata, msg):
+    def on_message(cl, ud, msg):
+        if "zoneB" in world["killed"]:
+            return
         try:
-            payload = json.loads(msg.payload.decode())
-            if "pump" in payload:
-                with lock:
-                    if payload["pump"] == 1 and state["zoneB_alarm"] == 1:
-                        print("[Sim-Node2-ZoneB] PUMP BLOCKED: Low reservoir alarm lockout!")
-                    else:
-                        state["zoneB_pump"] = int(payload["pump"])
-                print(f"[Sim-Node2-ZoneB] Received Actuator Command -> Pump set to {state['zoneB_pump']}")
-        except Exception as e:
-            pass
-
-    client.on_connect = on_connect
-    client.on_message = on_message
-    client.connect(BROKER, PORT, 60)
-    client.loop_start()
-
-    rain_cycle_counter = 0
-
-    while True:
-        with lock:
-            # Physics: If pump is running, reservoir level slowly decreases
-            if state["zoneB_pump"] == 1:
-                state["zoneB_reservoir"] = max(10.0, state["zoneB_reservoir"] - random.uniform(1.0, 2.5))
-            else:
-                # Slowly refill from external catchment
-                state["zoneB_reservoir"] = min(95.0, state["zoneB_reservoir"] + random.uniform(0.1, 0.4))
-
-            state["zoneB_depth_cm"] = round((state["zoneB_reservoir"] / 100.0) * 200.0, 1)
-
-            # Safety Alarm Check
-            if state["zoneB_reservoir"] < 15.0:
-                state["zoneB_alarm"] = 1
-                state["zoneB_pump"] = 0
-            else:
-                state["zoneB_alarm"] = 0
-
-            # Rare simulated rain event check
-            rain_cycle_counter += 1
-            if rain_cycle_counter % 25 == 0:
-                state["zoneB_rain"] = 1 if state["zoneB_rain"] == 0 else 0
-                if state["zoneB_rain"]:
-                    print("[Sim-Node2-ZoneB] >>> Simulated Weather Event: RAINFALL STARTED <<<")
+            d = json.loads(msg.payload)
+        except ValueError:
+            return
+        if msg.topic == GW_TELEM:
+            state["gw_seen"] = time.time()
+        elif "pump" in d:
+            state["gw_seen"] = time.time()
+            with lock:
+                if d["pump"] == 1 and (state["lockout"] or world["tank_fault"]):
+                    log("Node2", "REJECTED: pump start blocked by low-water / sensor lockout")
                 else:
-                    print("[Sim-Node2-ZoneB] >>> Simulated Weather Event: RAINFALL STOPPED <<<")
+                    world["pump"] = 1 if d["pump"] == 1 else 0
+                    log("Node2", f"command: pump -> {world['pump']}")
 
-            state["zoneB_temp"] = round(27.0 + random.uniform(-0.4, 0.6), 1)
-            state["zoneB_hum"] = round(55.0 + random.uniform(-2.0, 3.0), 1)
-
-            telemetry = {
-                "node_id": "ZONE_B",
-                "temperature_c": state["zoneB_temp"],
-                "humidity_pct": state["zoneB_hum"],
-                "reservoir_level_pct": round(state["zoneB_reservoir"], 1),
-                "water_depth_cm": state["zoneB_depth_cm"],
-                "rain_detected": state["zoneB_rain"],
-                "pump_state": state["zoneB_pump"],
-                "alarm_active": state["zoneB_alarm"],
-                "timestamp_ms": int(time.time() * 1000)
-            }
-
-        client.publish(TOPIC_ZONE_B_TELEM, json.dumps(telemetry))
-        print(f"[Sim-Node2-ZoneB -> MQTT] Reservoir: {telemetry['reservoir_level_pct']}% | Pump: {telemetry['pump_state']} | Rain: {telemetry['rain_detected']}")
-        time.sleep(4)
-
-# ==============================================================================
-# Node 3 Simulation Thread (Central Edge Gateway Hub)
-# ==============================================================================
-def node3_gateway_worker():
-    client = create_client(f"Sim-Gateway-{random.randint(1000, 9999)}")
-
-    def on_connect(c, userdata, flags, rc):
-        print("[Sim-Gateway-Edge] Connected to MQTT Broker. Subscribing to multi-node channels.")
-        c.subscribe(TOPIC_ZONE_A_TELEM)
-        c.subscribe(TOPIC_ZONE_B_TELEM)
-        c.subscribe(TOPIC_GATEWAY_OVERRIDE)
-
-    def on_message(c, userdata, msg):
-        topic = msg.topic
-        try:
-            payload = json.loads(msg.payload.decode())
-            if topic == TOPIC_GATEWAY_OVERRIDE:
-                with lock:
-                    state["gateway_emergency"] = int(payload.get("emergency_stop", 0))
-                print(f"[Sim-Gateway-Edge] Emergency Override Updated -> {state['gateway_emergency']}")
-        except Exception:
-            pass
-
-    client.on_connect = on_connect
-    client.on_message = on_message
-    client.connect(BROKER, PORT, 60)
-    client.loop_start()
-
-    start_time = time.time()
-
+    c.on_connect, c.on_message = on_connect, on_message
+    c.connect(BROKER, PORT, 30)
+    c.loop_start()
+    n = 0
     while True:
+        if "zoneB" in world["killed"]:
+            c.loop_stop(); c.disconnect(); return
         with lock:
-            uptime = int(time.time() - start_time)
-            emerg = state["gateway_emergency"]
-            moisture = state["zoneA_moisture"]
-            reservoir = state["zoneB_reservoir"]
-            rain = state["zoneB_rain"]
-            valve = state["zoneA_valve"]
-            pump = state["zoneB_pump"]
+            world["tank"] = (max(2.0, world["tank"] - random.uniform(1.0, 2.5)) if world["pump"]
+                             else min(95.0, world["tank"] + random.uniform(0.1, 0.4)))
+            fault = bool(world["tank_fault"])
+            # local safety supervisor with hysteresis (lockout <15 %, release >=20 %)
+            if fault or world["tank"] < 15.0:
+                state["lockout"] = True
+            elif world["tank"] >= 20.0:
+                state["lockout"] = False
+            if state["lockout"] and world["pump"]:
+                world["pump"] = 0
+                log("Node2", "FAIL-SAFE: low water / sensor fault -> pump OFF")
+            if world["pump"] and time.time() - state["gw_seen"] > DEADMAN:
+                world["pump"] = 0
+                log("Node2", "FAIL-SAFE: gateway heartbeat lost -> pump OFF")
+            world["alarm"] = int(state["lockout"])
+            msg = {"node_id": "ZONE_B", "temperature_c": round(27 + random.uniform(-0.4, 0.6), 1),
+                   "humidity_pct": round(55 + random.uniform(-2, 3), 1),
+                   "reservoir_level_pct": None if fault else round(world["tank"], 1),
+                   "water_depth_cm": None if fault else round(world["tank"] * 2.0, 1),
+                   "sensor_fault": int(fault), "rain_detected": world["rain"],
+                   "pump_state": world["pump"], "alarm_active": world["alarm"],
+                   "timestamp_ms": int(time.time() * 1000)}
+        c.publish(B_TELEM, json.dumps(msg))
+        log("Node2", f"tank={msg['reservoir_level_pct']}% pump={msg['pump_state']} rain={msg['rain_detected']} alarm={msg['alarm_active']}")
+        time.sleep(PERIOD)
 
-        # Autonomous Multi-Node Decision Engine:
-        if emerg == 1:
-            # Force everything off
-            if valve != 0:
-                client.publish(TOPIC_ZONE_A_CMD, json.dumps({"valve": 0}))
-            if pump != 0:
-                client.publish(TOPIC_ZONE_B_CMD, json.dumps({"pump": 0}))
-        elif reservoir < 15.0:
-            # Low water lockout
-            if valve != 0:
-                client.publish(TOPIC_ZONE_A_CMD, json.dumps({"valve": 0}))
-            if pump != 0:
-                client.publish(TOPIC_ZONE_B_CMD, json.dumps({"pump": 0}))
-        elif rain == 1:
-            # Rain inhibit
-            if valve != 0:
-                client.publish(TOPIC_ZONE_A_CMD, json.dumps({"valve": 0}))
-            if pump != 0:
-                client.publish(TOPIC_ZONE_B_CMD, json.dumps({"pump": 0}))
+
+# ------------------------------------------------------------------ Node 3 (gateway)
+def gateway():
+    c = make_client("Sim-Gateway")
+    g = {"A": {"soil": 50.0, "valve": 0, "seen": 0.0, "stat": True},
+         "B": {"tank": 100.0, "pump": 0, "rain": 0, "alarm": 0, "fault": 0, "seen": 0.0, "stat": True},
+         "estop": False, "manual": False, "mv": 0, "mp": 0, "manual_since": 0.0,
+         "irrigating": False, "low": False, "status": "SYSTEM READY", "note": "", "last_cmd": {"v": 0, "p": 0}}
+    c.will_set(GW_STAT, json.dumps({"status": "offline", "node": "GATEWAY"}), qos=1, retain=True)
+
+    def on_connect(cl, ud, fl, rc, props=None):
+        cl.subscribe([(A_TELEM, 0), (B_TELEM, 0), (A_STAT, 1), (B_STAT, 1), (GW_OVERRIDE, 1)])
+        cl.publish(GW_STAT, json.dumps({"status": "online", "node": "GATEWAY"}), qos=1, retain=True)
+
+    def on_message(cl, ud, msg):
+        if "gateway" in world["killed"]:
+            return
+        try:
+            d = json.loads(msg.payload)
+        except ValueError:
+            return
+        now = time.time()
+        if msg.topic == A_TELEM:
+            g["A"].update(soil=d.get("soil_moisture_pct", g["A"]["soil"]), valve=d.get("valve_state", 0), seen=now, stat=True)
+        elif msg.topic == B_TELEM:
+            lvl = d.get("reservoir_level_pct")
+            g["B"].update(tank=0.0 if lvl is None else lvl, pump=d.get("pump_state", 0), rain=d.get("rain_detected", 0),
+                          alarm=d.get("alarm_active", 0), fault=d.get("sensor_fault", 0), seen=now, stat=True)
+        elif msg.topic == A_STAT:
+            g["A"]["stat"] = d.get("status") == "online"
+        elif msg.topic == B_STAT:
+            g["B"]["stat"] = d.get("status") == "online"
+        elif msg.topic == GW_OVERRIDE:
+            if "emergency_stop" in d:
+                g["estop"] = d["emergency_stop"] == 1
+                log("Gateway", f"emergency stop = {g['estop']}")
+            if "mode" in d:
+                g["manual"] = d["mode"] == "manual"; g["manual_since"] = now
+            if "valve" in d or "pump" in d:
+                if not g["manual"]:
+                    g["manual"], g["mv"], g["mp"] = True, g["A"]["valve"], g["B"]["pump"]
+                g["manual_since"] = now
+                g["mv"] = int(d.get("valve", g["mv"])); g["mp"] = int(d.get("pump", g["mp"]))
+
+    c.on_connect, c.on_message = on_connect, on_message
+    c.connect(BROKER, PORT, 30)
+    c.loop_start()
+    last_hb = 0.0
+    last_sent = {"v": 0.0, "p": 0.0}
+
+    def cmd_valve(s):
+        if g["A"]["valve"] != s and time.time() - last_sent["v"] > PERIOD * 0.6:
+            last_sent["v"] = time.time(); c.publish(A_CMD, json.dumps({"valve": s}), qos=1)
+            log("Gateway", f"-> Zone A valve {'OPEN' if s else 'CLOSE'}")
+
+    def cmd_pump(s):
+        if g["B"]["pump"] != s and time.time() - last_sent["p"] > PERIOD * 0.6:
+            last_sent["p"] = time.time(); c.publish(B_CMD, json.dumps({"pump": s}), qos=1)
+            log("Gateway", f"-> Zone B pump {'ON' if s else 'OFF'}")
+
+    def apply(v, p, urgent):
+        if not p: cmd_pump(0)
+        if not v and (urgent or g["B"]["pump"] == 0): cmd_valve(0)
+        if v: cmd_valve(1)
+        if p and g["A"]["valve"] == 1: cmd_pump(1)
+
+    start = time.time()
+    while True:
+        if "gateway" in world["killed"]:
+            c.loop_stop(); c.disconnect(); return
+        now = time.time()
+        a_on = g["A"]["seen"] > 0 and g["A"]["stat"] and now - g["A"]["seen"] < NODE_TIMEOUT
+        b_on = g["B"]["seen"] > 0 and g["B"]["stat"] and now - g["B"]["seen"] < NODE_TIMEOUT
+        g["note"] = ""
+        if g["manual"] and now - g["manual_since"] > 600:
+            g["manual"] = False
+        if g["estop"]:
+            apply(False, False, True); g["status"] = "E-STOP ACTIVE"
+        elif not a_on or not b_on:
+            apply(False, False, True); g["status"] = "ZONE A OFFLINE" if not a_on else "ZONE B OFFLINE"
+            g["note"] = "field node offline - irrigation halted"
         else:
-            # Precision Irrigation Logic
-            if moisture < 35.0:
-                if valve == 0:
-                    print(f"[Sim-Gateway Decision] Moisture low ({moisture:.1f}% < 35%). Triggering Valve OPEN & Pump ON!")
-                    client.publish(TOPIC_ZONE_A_CMD, json.dumps({"valve": 1}))
-                    client.publish(TOPIC_ZONE_B_CMD, json.dumps({"pump": 1}))
-            elif moisture >= 65.0:
-                if valve == 1:
-                    print(f"[Sim-Gateway Decision] Target moisture reached ({moisture:.1f}% >= 65%). Closing Valve & Pump OFF!")
-                    client.publish(TOPIC_ZONE_A_CMD, json.dumps({"valve": 0}))
-                    client.publish(TOPIC_ZONE_B_CMD, json.dumps({"pump": 0}))
+            if g["B"]["tank"] < 15.0 or g["B"]["alarm"] or g["B"]["fault"]: g["low"] = True
+            elif g["B"]["tank"] >= 20.0: g["low"] = False
+            if g["low"]:
+                apply(False, False, True); g["status"] = "TANK SENSOR FLT" if g["B"]["fault"] else "LOW WATER ALARM"
+            elif g["manual"]:
+                v, p = g["mv"] == 1, g["mp"] == 1
+                if p and not v: p = False; g["note"] = "pump blocked: valve closed"
+                apply(v, p, False); g["status"] = "MANUAL MODE"
+            elif g["B"]["rain"]:
+                g["irrigating"] = False; apply(False, False, False); g["status"] = "RAIN - NO IRRIG"
+            else:
+                if g["A"]["soil"] < 35.0: g["irrigating"] = True
+                elif g["A"]["soil"] >= 65.0: g["irrigating"] = False
+                apply(g["irrigating"], g["irrigating"], False)
+                g["status"] = "IRRIGATING" if g["irrigating"] else "SYSTEM READY"
+        if now - last_hb >= HEARTBEAT:
+            last_hb = now
+            c.publish(GW_TELEM, json.dumps({
+                "gateway_id": "GATEWAY_CENTRAL", "emergency_stop": int(g["estop"]),
+                "mode": "manual" if g["manual"] else "auto", "zoneA_online": int(a_on), "zoneB_online": int(b_on),
+                "active_irrigation": int(g["A"]["valve"] and g["B"]["pump"]), "status": g["status"],
+                "note": g["note"], "uptime_sec": int(now - start)}))
+            log("Gateway", f"status={g['status']} mode={'manual' if g['manual'] else 'auto'}")
+        time.sleep(PERIOD * 0.375)     # 1.5 s decision period at PERIOD=4
 
-        # Publish Gateway Health
-        gateway_stat = {
-            "gateway_id": "GATEWAY_CENTRAL",
-            "emergency_stop": emerg,
-            "zoneA_online": 1,
-            "zoneB_online": 1,
-            "active_irrigation": 1 if (valve and pump) else 0,
-            "uptime_sec": uptime
-        }
-        client.publish(TOPIC_GATEWAY_TELEM, json.dumps(gateway_stat))
-        time.sleep(3)
 
-# ==============================================================================
-# Main Launcher
-# ==============================================================================
+# ------------------------------------------------------------------ fault injection
+def injector():
+    c = make_client("Sim-Inject")
+
+    def on_connect(cl, ud, fl, rc, props=None):
+        cl.subscribe(INJECT)
+
+    def on_message(cl, ud, msg):
+        try:
+            d = json.loads(msg.payload)
+        except ValueError:
+            return
+        with lock:
+            for k in ("soil", "rain", "tank", "tank_fault"):
+                if k in d:
+                    world[k] = d[k]
+            if "kill" in d:
+                world["killed"].add(d["kill"])
+        log("Inject", f"applied {d}")
+
+    c.on_connect, c.on_message = on_connect, on_message
+    c.connect(BROKER, PORT, 30)
+    c.loop_start()
+
+
+def scenario():
+    """Scripted test sequence (reproduces the report's simulator test cases)."""
+    pub = make_client("Sim-Scenario")
+    pub.connect(BROKER, PORT, 30)
+    pub.loop_start()
+    inj = lambda d: (pub.publish(INJECT, json.dumps(d)), log("Scenario", f"inject {d}"))
+    wait = lambda n: time.sleep(PERIOD * n)
+    log("Scenario", "TC-A dry soil -> autonomous irrigation"); inj({"soil": 20}); wait(4)
+    log("Scenario", "TC-B rain starts while irrigating -> inhibit"); inj({"rain": 1}); wait(3)
+    inj({"rain": 0, "soil": 20}); wait(4)
+    log("Scenario", "TC-C critically low reservoir -> lockout"); inj({"tank": 8}); wait(4)
+    inj({"tank": 60}); wait(3)
+    log("Scenario", "TC-D ultrasonic fault -> fail-safe"); inj({"tank_fault": 1}); wait(3)
+    inj({"tank_fault": 0}); wait(3)
+    log("Scenario", "TC-E gateway dies -> dead-man timers close valve and pump"); inj({"soil": 20}); wait(4)
+    inj({"kill": "gateway"}); wait(7)
+    log("Scenario", "done"); os._exit(0)
+
+
 if __name__ == "__main__":
     print("=" * 70)
-    print("  LAUNCHING SMART AGRICULTURE VIRTUAL MULTI-NODE IOT SIMULATOR")
-    print("  Broker: broker.hivemq.com:1883")
-    print("  Nodes: Node 1 (Zone A), Node 2 (Zone B), Node 3 (Central Gateway)")
+    print(f"  SMART AGRICULTURE VIRTUAL MULTI-NODE SIMULATOR  broker={BROKER}:{PORT}  period={PERIOD}s")
     print("=" * 70)
-
-    t1 = threading.Thread(target=node1_worker, daemon=True)
-    t2 = threading.Thread(target=node2_worker, daemon=True)
-    t3 = threading.Thread(target=node3_gateway_worker, daemon=True)
-
-    t1.start()
-    t2.start()
-    t3.start()
-
-    print("\nAll 3 nodes are transmitting and receiving live MQTT packets.")
-    print("Press Ctrl+C to terminate simulator at any time.\n")
-
+    injector()
+    for fn in (node1, node2, gateway):
+        threading.Thread(target=fn, daemon=True).start()
+    if "--scenario" in sys.argv:
+        scenario()
     try:
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
-        print("\nSimulator stopped by user.")
+        print("\nSimulator stopped.")

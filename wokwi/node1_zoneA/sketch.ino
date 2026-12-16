@@ -1,11 +1,19 @@
 /*
  * =========================================================================================
- * Project: Multi-Node Smart Agriculture & Precision Irrigation System
+ * Project: Multi-Node Smart Agriculture & Precision Irrigation System (ELC4015)
  * Component: Node 1 - Crop Monitoring & Soil Telemetry Node (Zone A)
- * Microcontroller: ESP32 DevKit V1
- * Sensors: DHT22 (Air Temp & Humidity), Analog Soil Moisture (Potentiometer), Light Sensor (LDR)
- * Actuators: Irrigation Solenoid Valve Relay (GPIO 23), Status Indicator LED (GPIO 2)
- * Protocol: MQTT over WiFi (Wokwi-GUEST or standard WiFi)
+ * Microcontroller: ESP32 DevKit
+ * Sensors: DHT22 (air temp & humidity), soil moisture (potentiometer stands in for the
+ *          DFRobot SEN0193 capacitive probe), LDR light sensor
+ * Actuators: Irrigation solenoid valve relay (GPIO 23), status LED (GPIO 2)
+ * Protocol: MQTT 3.1.1 over Wi-Fi
+ *
+ * Safety features:
+ *  - Valve defaults to CLOSED on boot and whenever the gateway heartbeat is lost
+ *    (dead-man timer, GATEWAY_TIMEOUT_MS) so a dead gateway/network never leaves it open.
+ *  - Hard maximum continuous run time (VALVE_MAX_RUN_MS).
+ *  - ESP32 task watchdog resets the board if the main loop stalls.
+ *  - Failed DHT22 reads are reported as sensor faults instead of fake "normal" values.
  * =========================================================================================
  */
 
@@ -13,25 +21,36 @@
 #include <PubSubClient.h>
 #include <DHT.h>
 #include <ArduinoJson.h>
+#include <esp_task_wdt.h>
 
 // --- Network & MQTT Configuration ---
 const char* WIFI_SSID     = "Wokwi-GUEST";
 const char* WIFI_PASSWORD = "";
 const char* MQTT_BROKER   = "broker.hivemq.com";
 const int   MQTT_PORT     = 1883;
+const char* MQTT_USER     = "";   // set on a private broker (see report, Section 7)
+const char* MQTT_PASS     = "";
 
 // MQTT Topics
 const char* TOPIC_TELEMETRY = "smartagri_elc4015/zoneA/telemetry";
 const char* TOPIC_CONTROL   = "smartagri_elc4015/zoneA/control";
 const char* TOPIC_STATUS    = "smartagri_elc4015/zoneA/status";
+const char* TOPIC_GW_HEART  = "smartagri_elc4015/gateway/telemetry"; // used as heartbeat
 
 // --- Hardware Pin Definitions ---
-#define DHTPIN        15    // DHT22 Data pin
-#define DHTTYPE       DHT22 // DHT 22 (AM2302)
-#define SOIL_PIN      34    // ADC pin for Soil Moisture (Potentiometer)
-#define LDR_PIN       35    // ADC pin for Light Sensor (LDR)
-#define VALVE_RELAY   23    // Irrigation Solenoid Valve Relay
-#define STATUS_LED    2     // Built-in status LED
+#define DHTPIN        15
+#define DHTTYPE       DHT22
+#define SOIL_PIN      34
+#define LDR_PIN       35
+#define VALVE_RELAY   23
+#define STATUS_LED    2
+
+// --- Timing / safety constants ---
+const unsigned long TELEMETRY_INTERVAL  = 4000;       // 4 s
+const unsigned long GATEWAY_TIMEOUT_MS  = 20000;      // close valve if gateway silent for 20 s
+const unsigned long VALVE_MAX_RUN_MS    = 30UL * 60UL * 1000UL; // 30 min hard limit
+const unsigned long MQTT_RETRY_MS       = 3000;
+const int           WDT_TIMEOUT_S       = 30;
 
 // --- System Objects ---
 WiFiClient espClient;
@@ -40,175 +59,173 @@ DHT dht(DHTPIN, DHTTYPE);
 
 // --- State Variables ---
 bool valveState = false;
+unsigned long valveOpenedAt = 0;
+unsigned long lastGatewaySeen = 0;
 unsigned long lastTelemetryTime = 0;
-const unsigned long TELEMETRY_INTERVAL = 4000; // 4 seconds telemetry interval
+unsigned long lastMqttAttempt = 0;
+unsigned long lastWifiAttempt = 0;
 
-// Forward declaration
-void publishTelemetry(bool forcePublish = false);
+void publishTelemetry(bool force = false);
 
-// --- WiFi Connection ---
-void connectWiFi() {
-  Serial.print("[Node1-ZoneA] Connecting to WiFi: ");
-  Serial.println(WIFI_SSID);
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-  while (WiFi.status() != WL_CONNECTED) {
-    digitalWrite(STATUS_LED, !digitalRead(STATUS_LED));
-    delay(300);
-    Serial.print(".");
-  }
-
-  digitalWrite(STATUS_LED, HIGH);
-  Serial.println("\n[Node1-ZoneA] WiFi Connected!");
-  Serial.print("[Node1-ZoneA] IP Address: ");
-  Serial.println(WiFi.localIP());
+// --- Valve control (single choke point for every actuation) ---
+void setValve(bool open, const char* reason) {
+  if (open == valveState) return;
+  valveState = open;
+  digitalWrite(VALVE_RELAY, open ? HIGH : LOW);
+  if (open) valveOpenedAt = millis();
+  Serial.printf("[Node1-ZoneA] Valve %s (%s)\n", open ? "OPEN" : "CLOSED", reason);
 }
 
-// --- MQTT Message Callback ---
+// --- MQTT callback: gateway commands + gateway heartbeat ---
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
-  String message = "";
-  for (unsigned int i = 0; i < length; i++) {
-    message += (char)payload[i];
-  }
-  Serial.print("[Node1-ZoneA] MQTT Command received on topic [");
-  Serial.print(topic);
-  Serial.print("]: ");
-  Serial.println(message);
-
-  // Parse JSON command
   StaticJsonDocument<256> doc;
-  DeserializationError error = deserializeJson(doc, message);
+  DeserializationError error = deserializeJson(doc, payload, length);
   if (error) {
-    Serial.print("[Node1-ZoneA] JSON parse error: ");
-    Serial.println(error.c_str());
+    Serial.printf("[Node1-ZoneA] JSON parse error: %s\n", error.c_str());
     return;
   }
 
-  // Handle Valve Control
-  if (doc.containsKey("valve")) {
-    int cmd = doc["valve"];
-    valveState = (cmd == 1);
-    digitalWrite(VALVE_RELAY, valveState ? HIGH : LOW);
-    Serial.print("[Node1-ZoneA] Irrigation Valve state updated to: ");
-    Serial.println(valveState ? "OPEN (Active)" : "CLOSED (Idle)");
+  if (strcmp(topic, TOPIC_GW_HEART) == 0) {          // any gateway telemetry = heartbeat
+    lastGatewaySeen = millis();
+    return;
+  }
 
-    // Publish state confirmation
+  if (doc.containsKey("valve")) {
+    int cmd = doc["valve"] | 0;
+    // A command also proves the gateway/control path is alive.
+    lastGatewaySeen = millis();
+    setValve(cmd == 1, "remote command");
     publishTelemetry(true);
   }
 }
 
-// --- MQTT Reconnect ---
-void connectMQTT() {
-  while (!mqttClient.connected()) {
-    String clientId = "ESP32-Agri-ZoneA-" + String(random(0xffff), HEX);
-    Serial.print("[Node1-ZoneA] Connecting to MQTT Broker: ");
-    Serial.print(MQTT_BROKER);
-    Serial.print(" as ");
-    Serial.println(clientId);
+// --- Non-blocking connectivity management ---
+void maintainWiFi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  if (millis() - lastWifiAttempt < 5000 && lastWifiAttempt != 0) return;
+  lastWifiAttempt = millis();
+  Serial.printf("[Node1-ZoneA] Connecting to WiFi: %s\n", WIFI_SSID);
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+}
 
-    if (mqttClient.connect(clientId.c_str(), TOPIC_STATUS, 1, true, "{\"status\":\"offline\"}")) {
-      Serial.println("[Node1-ZoneA] MQTT Connected successfully!");
-      mqttClient.subscribe(TOPIC_CONTROL);
-      Serial.print("[Node1-ZoneA] Subscribed to topic: ");
-      Serial.println(TOPIC_CONTROL);
+void maintainMQTT() {
+  if (WiFi.status() != WL_CONNECTED || mqttClient.connected()) return;
+  if (millis() - lastMqttAttempt < MQTT_RETRY_MS && lastMqttAttempt != 0) return;
+  lastMqttAttempt = millis();
 
-      // Publish Online Announcement
-      mqttClient.publish(TOPIC_STATUS, "{\"status\":\"online\",\"node\":\"ZONE_A\"}", true);
-    } else {
-      Serial.print("[Node1-ZoneA] MQTT connection failed, rc=");
-      Serial.print(mqttClient.state());
-      Serial.println(" -> retrying in 3 seconds...");
-      delay(3000);
-    }
+  String clientId = "ESP32-Agri-ZoneA-" + String((uint32_t)esp_random(), HEX);
+  Serial.printf("[Node1-ZoneA] Connecting to MQTT broker %s as %s\n", MQTT_BROKER, clientId.c_str());
+
+  bool ok = (strlen(MQTT_USER) > 0)
+      ? mqttClient.connect(clientId.c_str(), MQTT_USER, MQTT_PASS, TOPIC_STATUS, 1, true, "{\"status\":\"offline\",\"node\":\"ZONE_A\"}")
+      : mqttClient.connect(clientId.c_str(), TOPIC_STATUS, 1, true, "{\"status\":\"offline\",\"node\":\"ZONE_A\"}");
+  if (ok) {
+    Serial.println("[Node1-ZoneA] MQTT connected");
+    mqttClient.subscribe(TOPIC_CONTROL);
+    mqttClient.subscribe(TOPIC_GW_HEART);
+    mqttClient.publish(TOPIC_STATUS, "{\"status\":\"online\",\"node\":\"ZONE_A\"}", true);
+  } else {
+    Serial.printf("[Node1-ZoneA] MQTT failed rc=%d, retrying\n", mqttClient.state());
   }
 }
 
-// --- Publish Telemetry Function ---
-void publishTelemetry(bool forcePublish) {
+// --- Telemetry ---
+void publishTelemetry(bool force) {
   unsigned long now = millis();
-  if (!forcePublish && (now - lastTelemetryTime < TELEMETRY_INTERVAL)) {
-    return;
-  }
+  if (!force && (now - lastTelemetryTime < TELEMETRY_INTERVAL)) return;
+  if (!mqttClient.connected()) return;
   lastTelemetryTime = now;
 
-  // 1. Read DHT22
   float temp = dht.readTemperature();
   float hum  = dht.readHumidity();
-  if (isnan(temp)) temp = 25.0; // Fallback defaults if sensor warm-up
-  if (isnan(hum))  hum  = 60.0;
+  bool dhtOk = !(isnan(temp) || isnan(hum));
 
-  // 2. Read Analog Soil Moisture (Simulated with Potentiometer 0-4095)
-  // Turning knob right (higher ADC) = wetter soil (0-100%)
+  // 12-bit ADC (0..4095) -> 0..100 %  (potentiometer up = wetter in the simulation)
   int rawSoil = analogRead(SOIL_PIN);
-  float soilMoisturePct = map(rawSoil, 0, 4095, 0, 100);
-  soilMoisturePct = constrain(soilMoisturePct, 0.0, 100.0);
+  float soilPct = constrain(rawSoil * 100.0f / 4095.0f, 0.0f, 100.0f);
 
-  // 3. Read Analog Light Sensor LDR
   int rawLdr = analogRead(LDR_PIN);
-  float lightPct = map(rawLdr, 0, 4095, 0, 100);
-  lightPct = constrain(lightPct, 0.0, 100.0);
-  float estimatedLux = (lightPct / 100.0) * 1200.0; // Estimated lux
+  float lightPct = constrain(rawLdr * 100.0f / 4095.0f, 0.0f, 100.0f);
+  int estimatedLux = (int)(lightPct / 100.0f * 1200.0f);   // coarse estimate, see report Sec. 2
 
-  // Construct JSON Document
   StaticJsonDocument<320> doc;
-  doc["node_id"]          = "ZONE_A";
-  doc["temperature_c"]    = serialized(String(temp, 1));
-  doc["humidity_pct"]     = serialized(String(hum, 1));
-  doc["soil_moisture_pct"]= serialized(String(soilMoisturePct, 1));
-  doc["light_pct"]        = serialized(String(lightPct, 1));
-  doc["estimated_lux"]    = (int)estimatedLux;
-  doc["valve_state"]      = valveState ? 1 : 0;
-  doc["battery_volts"]    = 3.95;
-  doc["timestamp_ms"]     = now;
+  doc["node_id"] = "ZONE_A";
+  if (dhtOk) {
+    doc["temperature_c"] = serialized(String(temp, 1));
+    doc["humidity_pct"]  = serialized(String(hum, 1));
+  } else {
+    doc["temperature_c"] = nullptr;      // explicit "no reading"
+    doc["humidity_pct"]  = nullptr;
+  }
+  doc["sensor_fault"]      = dhtOk ? 0 : 1;
+  doc["soil_moisture_pct"] = serialized(String(soilPct, 1));
+  doc["light_pct"]         = serialized(String(lightPct, 1));
+  doc["estimated_lux"]     = estimatedLux;
+  doc["valve_state"]       = valveState ? 1 : 0;
+  doc["timestamp_ms"]      = now;
 
   char buffer[320];
-  size_t len = serializeJson(doc, buffer);
-
-  bool success = mqttClient.publish(TOPIC_TELEMETRY, buffer);
-  if (success) {
-    Serial.print("[Node1-ZoneA] Telemetry Published: ");
-    Serial.println(buffer);
+  serializeJson(doc, buffer);
+  if (mqttClient.publish(TOPIC_TELEMETRY, buffer)) {
+    Serial.printf("[Node1-ZoneA] Telemetry: %s\n", buffer);
   } else {
-    Serial.println("[Node1-ZoneA] Error: Failed to publish telemetry!");
+    Serial.println("[Node1-ZoneA] Error: failed to publish telemetry");
   }
 }
 
-// --- Arduino Setup ---
+// --- Fail-safe supervision ---
+void superviseSafety() {
+  if (!valveState) return;
+  unsigned long now = millis();
+  if (now - lastGatewaySeen > GATEWAY_TIMEOUT_MS) {
+    setValve(false, "FAIL-SAFE: gateway heartbeat lost");
+    publishTelemetry(true);
+  } else if (now - valveOpenedAt > VALVE_MAX_RUN_MS) {
+    setValve(false, "FAIL-SAFE: maximum run time exceeded");
+    publishTelemetry(true);
+  }
+}
+
+// Task watchdog: reset the MCU if loop() stalls for WDT_TIMEOUT_S seconds.
+// Works on both arduino-esp32 2.x and 3.x APIs.
+void startWatchdog() {
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+  esp_task_wdt_config_t cfg = {WDT_TIMEOUT_S * 1000, 0, true};
+  if (esp_task_wdt_reconfigure(&cfg) != ESP_OK) esp_task_wdt_init(&cfg);
+#else
+  esp_task_wdt_init(WDT_TIMEOUT_S, true);
+#endif
+  esp_task_wdt_add(NULL);
+}
+
 void setup() {
   Serial.begin(115200);
-  delay(1000);
+  delay(500);
   Serial.println("\n=============================================");
   Serial.println("  Smart Agriculture - Node 1 (Zone A Crop)   ");
   Serial.println("=============================================");
 
-  // Pin Configurations
   pinMode(VALVE_RELAY, OUTPUT);
-  digitalWrite(VALVE_RELAY, LOW); // Default Valve Closed
+  digitalWrite(VALVE_RELAY, LOW);        // valve closed at boot
   pinMode(STATUS_LED, OUTPUT);
-  digitalWrite(STATUS_LED, LOW);
   pinMode(SOIL_PIN, INPUT);
   pinMode(LDR_PIN, INPUT);
-
-  // Initialize Sensors
   dht.begin();
 
-  // Network Setup
-  connectWiFi();
   mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
   mqttClient.setCallback(mqttCallback);
+  mqttClient.setBufferSize(512);
+
+  startWatchdog();
 }
 
-// --- Arduino Loop ---
 void loop() {
-  if (WiFi.status() != WL_CONNECTED) {
-    connectWiFi();
-  }
-  if (!mqttClient.connected()) {
-    connectMQTT();
-  }
+  esp_task_wdt_reset();
+  maintainWiFi();
+  maintainMQTT();
   mqttClient.loop();
-
-  // Publish routine telemetry
+  superviseSafety();
   publishTelemetry(false);
+  digitalWrite(STATUS_LED, (WiFi.status() == WL_CONNECTED && mqttClient.connected()) ? HIGH : (millis() / 300) % 2);
 }

@@ -4,6 +4,7 @@
 \usepackage[margin=2.5cm,top=2.7cm,bottom=2.7cm]{geometry}
 \usepackage{setspace}
 \setstretch{1.15}
+\emergencystretch=3em
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{array}
@@ -158,7 +159,7 @@
 \section*{Executive Summary}
 \addcontentsline{toc}{section}{Executive Summary}
 
-Water scarcity and climate change present serious challenges to modern agriculture. Traditional irrigation methods typically water crops on fixed timers or through manual operation. This wastes up to $50\%$ of the water through evaporation and surface runoff, while running the risk of underwatering or overwatering crops.
+Water scarcity and climate change present serious challenges to modern agriculture. Traditional irrigation methods typically water crops on fixed timers or through manual operation. This wastes water through evaporation and runoff and risks underwatering or overwatering the crop, because the schedule ignores soil moisture, rain and tank level.
 
 This project delivers a complete, practical \textbf{Distributed Multi-Node Smart Agriculture and Precision Irrigation IoT System}. The system uses three independent hardware nodes connected over Wi-Fi and the lightweight MQTT protocol to monitor fields and automate irrigation in real time:
 
@@ -166,10 +167,12 @@ This project delivers a complete, practical \textbf{Distributed Multi-Node Smart
     \item \textbf{Node 1 (Crop Zone A):} An ESP32 microcontroller reading soil moisture, air temperature, air humidity, and sunlight intensity. It controls a 12\,V drip irrigation solenoid valve.
     \item \textbf{Node 2 (Water Reservoir \& Weather Station Zone B):} An ESP32 microcontroller using an ultrasonic sensor to monitor the water level in a 200\,cm storage tank, a digital rain sensor, and an ambient weather sensor. It controls the main water feed pump and includes a safety buzzer alarm.
     \item \textbf{Node 3 (Central Edge Gateway Hub):} An on-site controller with a $16\times2$ I2C LCD screen, status LEDs, and a manual emergency stop button. It runs an automated rule engine that receives data from both field nodes over MQTT, makes real-time decisions, and commands the valve and pump.
-    \item \textbf{Cloud Web Dashboard:} A user-friendly web interface built with Python Flask and Chart.js, showing live telemetry graphs, node status badges, event logs, and manual override switches.
+    \item \textbf{Cloud Web Dashboard:} A web interface built with Python Flask, SQLite and Chart.js, showing live telemetry graphs, node status badges, a persistent event log, CSV export, and token-protected manual-override and emergency-stop controls.
 \end{itemize}
 
-The system has been tested and verified using the \textbf{Wokwi Simulator} \cite{wokwi} (with real cloud MQTT connectivity via \texttt{Wokwi-GUEST}) and a Python-based multi-node simulator. All circuit layouts, sensor datasheets, communication protocols, software modules, security services, and five experimental test cases are documented in this report.
+Safety was treated as a first-class requirement: every actuator boots OFF; the pump is locked out on low water or an ultrasonic fault; the gateway never acts on stale data; and each field node closes its own valve or pump if the gateway heartbeat is lost (dead-man timer).
+
+The system has been tested and verified using the \textbf{Wokwi Simulator} \cite{wokwi} (with real cloud MQTT connectivity via \texttt{Wokwi-GUEST}) and a Python-based multi-node simulator. All circuit layouts, component datasheets, communication protocols, software modules, security services, and the experimental test cases (five Wokwi cases plus a scripted network-level fault-injection suite) are documented in this report.
 
 \newpage
 \pagenumbering{arabic}
@@ -185,10 +188,12 @@ The system automates farm irrigation and monitors environmental conditions throu
     \item \textbf{Continuous Soil and Climate Monitoring:} The system measures soil moisture percentage in the crop root zone, ambient temperature, relative humidity, and sunlight levels.
     \item \textbf{Water Storage Tracking:} An ultrasonic sensor continuously measures the water depth and volume percentage in the main irrigation tank.
     \item \textbf{Automated Precision Irrigation:} When soil moisture falls below $35\%$, the gateway commands the Zone~A solenoid valve to open and the main water pump to start. Once the soil reaches healthy saturation ($\ge 65\%$), irrigation stops automatically.
-    \item \textbf{Rain Detection Interlock:} If rain is detected, the system immediately cancels and prevents irrigation, saving water and protecting crops from overwatering.
-    \item \textbf{Pump Dry-Run Protection (Low Water Lockout):} If the reservoir water level drops below $15\%$, the system locks out the pump, sounds a buzzer alarm, and lights a red warning LED to protect the pump motor from burning out.
+    \item \textbf{Rain Detection Interlock:} If rain is detected, the gateway cancels and prevents automatic irrigation, saving water and protecting crops from overwatering.
+    \item \textbf{Pump Dry-Run Protection (Low Water Lockout):} If the reservoir level drops below $15\%$ (released only above $20\%$, to avoid chatter), or the ultrasonic sensor stops returning echoes, Node~2 locks out the pump \emph{locally}, pulses a buzzer alarm, and lights a red LED to protect the pump motor.
+    \item \textbf{Fail-Safe Operation:} Actuators boot OFF; the gateway halts irrigation if either field node is offline; each field node closes its valve/pump if the gateway heartbeat is lost for 20\,s or a maximum run time (30\,min) is exceeded.
     \item \textbf{Multi-Node Communication and Local Display:} Field nodes send their readings to the central gateway and cloud over MQTT. The gateway displays the latest data on a $16\times2$ LCD screen on site.
-    \item \textbf{Remote Web Control and Emergency Stop:} Farmers can view live data on a web dashboard from any phone or laptop, manually toggle valves and pumps, or press an emergency stop button.
+    \item \textbf{Remote Web Control, Manual Mode and Emergency Stop:} Authorised users view live data on a web dashboard, switch the gateway between \texttt{AUTO} and \texttt{MANUAL} (manual commands are executed by the gateway so the rule engine and the operator never fight; safety rules still win and manual mode expires after 10\,min), or trigger an emergency stop from the dashboard or the physical button.
+    \item \textbf{Data Logging and Alerting:} All telemetry and events are stored in a database and can be exported as CSV; alarms are logged when a condition begins and ends, and can be pushed to a phone through a webhook (e.g.\ Telegram/SMS gateway).
 \end{enumerate}
 
 % ==========================================
@@ -200,37 +205,56 @@ Table~\ref{tab:data_spec} outlines all data collected across the IoT network, in
 
 \begin{table}[H]
 \centering
-\small
-\caption{System Telemetry and State Data Specification}
+\footnotesize
+\caption{System Telemetry and State Data Specification (binary size = size of the value in the MCU; each value is sent as a JSON number)}
 \label{tab:data_spec}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{2.1cm} c c c L}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{2.2cm} c c c L}
 \toprule
-\textbf{Parameter} & \textbf{Sensor Source} & \textbf{Data Format} & \textbf{Units} & \textbf{Bytes} & \textbf{Freq.} & \textbf{Normal Range} \\
+\textbf{Parameter} & \textbf{Sensor Source} & \textbf{Data Format} & \textbf{Units} & \textbf{Bytes} & \textbf{Freq.} & \textbf{Range / Notes} \\
 \midrule
-Soil Moisture & Capacitive Sensor (ADC) & Floating Point & \% & 4 B & 4 s & $0.0\%$ to $100.0\%$ \\
-Air Temperature & DHT22 (Digital 1-Wire) & Floating Point & $^\circ$C & 4 B & 4 s & $-40.0$ to $+80.0^\circ$C \\
-Air Humidity & DHT22 (Digital 1-Wire) & Floating Point & \%RH & 4 B & 4 s & $0.0\%$ to $100.0\%$ \\
-Sunlight & Photoresistor LDR (ADC) & Integer & Lux & 2 B & 4 s & $0$ to $1,200$ Lux \\
-Valve A State & Relay Output Signal & Boolean / Int & 0 / 1 & 1 B & 4 s & 0 = Closed, 1 = Open \\
-Battery Level & Voltage Divider (ADC) & Floating Point & V & 4 B & 60 s & $3.00$ to $4.20$ V \\
-Reservoir Level & HC-SR04 Ultrasonic & Floating Point & \% & 4 B & 4 s & $0.0\%$ to $100.0\%$ \\
-Water Depth & HC-SR04 Echo Timing & Floating Point & cm & 4 B & 4 s & $0.0$ to $200.0$ cm \\
-Rain Detected & Rain Sensor Plate & Boolean / Int & 0 / 1 & 1 B & 4 s & 0 = Dry, 1 = Rain \\
-Pump State & Relay Output Signal & Boolean / Int & 0 / 1 & 1 B & 4 s & 0 = OFF, 1 = ON \\
-Low Water Alarm & Software Comparator & Boolean / Int & 0 / 1 & 1 B & 4 s & 0 = Safe, 1 = Alarm \\
-Gateway Uptime & ESP32 \texttt{millis()} Timer & Unsigned Long & sec & 4 B & 5 s & Incremental seconds \\
-Emergency Stop & Pushbutton Switch & Boolean / Int & 0 / 1 & 1 B & 5 s & 0 = Normal, 1 = Halted \\
+Soil moisture & Capacitive probe, 12-bit ADC (potentiometer in simulation) & float, 1 decimal & \% & 4 & 4\,s & 0--100 \\
+Air temperature & DHT22 (1-wire) & float, 1 decimal & $^\circ$C & 4 & 4\,s & $-40$ to $+80$; \texttt{null} on read failure \\
+Air humidity & DHT22 (1-wire) & float, 1 decimal & \%RH & 4 & 4\,s & 0--100; \texttt{null} on failure \\
+Sunlight & LDR, 12-bit ADC & integer (estimate) & lux & 2 & 4\,s & 0--1200; coarse linear estimate, needs field calibration \\
+Valve A state & Relay feedback (commanded state) & integer & 0/1 & 1 & 4\,s & 0 = closed \\
+Reservoir level & HC-SR04 echo time & float, 1 decimal & \% & 4 & 4\,s & 0--100; \texttt{null} on sensor fault \\
+Water depth & HC-SR04 echo time & float, 1 decimal & cm & 4 & 4\,s & 0--200 (tank height) \\
+Rain detected & Rain plate, digital & integer & 0/1 & 1 & 4\,s & 1 = rain \\
+Pump state & Relay output & integer & 0/1 & 1 & 4\,s & 1 = running \\
+Low-water alarm & Software comparator (hysteresis) & integer & 0/1 & 1 & 4\,s & 1 = lockout \\
+Sensor fault & Software check (NaN / no echo) & integer & 0/1 & 1 & 4\,s & 1 = invalid reading \\
+Gateway uptime & \texttt{millis()} & unsigned long & s & 4 & 5\,s & monotonic \\
+Gateway mode / status & Rule engine & short string & -- & $\le 16$ & 5\,s & AUTO/MANUAL; status text \\
+Emergency stop & Push-button / dashboard & integer & 0/1 & 1 & 5\,s & 1 = halted \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{Data Format and Network Bandwidth}
-Telemetry is serialized into lightweight JSON strings. A sample packet published by Node~1 is:
+Telemetry is serialised as compact JSON. A sample packet published by Node~1 is:
 \begin{lstlisting}
-{"node_id":"ZONE_A","temperature_c":25.5,"humidity_pct":62.0,"soil_moisture_pct":32.4,
- "light_pct":75.0,"estimated_lux":900,"valve_state":1,"battery_volts":3.95,"timestamp_ms":10452}
+{"node_id":"ZONE_A","temperature_c":25.5,"humidity_pct":62.0,"sensor_fault":0,
+ "soil_moisture_pct":32.4,"light_pct":75.0,"estimated_lux":900,"valve_state":1,
+ "timestamp_ms":10452}
 \end{lstlisting}
-Each JSON payload is roughly $185$~Bytes. Sending one packet every 4 seconds consumes only about $46$~Bytes/second ($\approx 4$~MB per day per node), which easily fits within low-bandwidth Wi-Fi or cellular IoT connections.
+Table~\ref{tab:payload} gives the \emph{measured} packet sizes (length of the JSON text produced by the firmware format; the MQTT PUBLISH overhead of $\approx 37$\,B for the fixed header, length fields and the 35-character topic is added for QoS~0).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Measured payload sizes and daily data volume per publisher}
+\label{tab:payload}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Publisher} & \textbf{Payload (B)} & \textbf{On-wire MQTT (B)} & \textbf{Period} & \textbf{Volume (MB/day)} \\
+\midrule
+Node 1 (Zone A) & 177 & $\approx 214$ & 4\,s & $\approx 4.6$ \\
+Node 2 (Zone B) & 199 & $\approx 236$ & 4\,s & $\approx 5.1$ \\
+Gateway heartbeat & 171 & $\approx 210$ & 5\,s & $\approx 3.6$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent The whole network therefore generates about $13$\,MB/day ($\approx 150$\,B/s), which is negligible for Wi-Fi and acceptable for a metered cellular uplink. On a metered link the dashboard period could be raised to 60\,s without affecting control, because control decisions are taken locally at the gateway.
 
 % ==========================================
 % SECTION 3: INFORMATION PRESENTED TO END-USER
@@ -255,10 +279,12 @@ Processed sensor information is presented through two interfaces: an on-site $16
     \end{itemize}
     \item \textbf{Nature of Alarms and Notifications (Content and Signals):}
     \begin{itemize}
-        \item \textbf{Critical Low-Water Alarm:} When reservoir level falls below $15\%$, Node~2 triggers a continuous $1.2$\,kHz piezo sound alarm and red warning LED. The LCD displays \texttt{ALARM: LOW WATER}, and the dashboard logs: \textit{``Reservoir Alert: Critical level <15\%!''} (severity: \texttt{DANGER}).
-        \item \textbf{Rain Detection Notification:} When rain starts, the LCD displays \texttt{STATUS: RAIN STOP}, the gateway red warning LED lights up, and the dashboard logs: \textit{``Precipitation Alert: Rain detected on field sensor!''} (severity: \texttt{WARNING}).
-        \item \textbf{Soil Water Deficit Alert:} When soil moisture drops below $35\%$, the dashboard logs: \textit{``Soil Moisture Critical: <value>\%''} (severity: \texttt{WARNING}), and the gateway yellow LED indicates active irrigation.
-        \item \textbf{Emergency Stop Alert:} Pressing the physical emergency button or web kill-switch flashes the red alert LED, prints \texttt{! EMERGENCY STOP ! / SYSTEM HALTED} on the LCD, and logs: \textit{``CRITICAL: Global Emergency Stop Triggered!''}.
+        \item \textbf{Critical Low-Water Alarm:} When the reservoir level falls below $15\%$ (or the ultrasonic sensor fails), Node~2 lights the red LED and sounds a pulsing $1.2$\,kHz buzzer (300\,ms beep every second) until the level recovers above $20\%$ or the operator acknowledges it. The gateway shows \texttt{LOW WATER ALARM} (or \texttt{TANK SENSOR FLT}) on the LCD and the dashboard logs \textit{``Reservoir critically low (x\%): pump locked out''} (severity \texttt{DANGER}).
+        \item \textbf{Rain Detection Notification:} When rain starts, the LCD shows \texttt{RAIN - NO IRRIG}, the gateway red LED lights, and the dashboard logs \textit{``Rain detected - irrigation inhibited''} (\texttt{WARNING}).
+        \item \textbf{Soil Water Deficit Alert:} When soil moisture drops below $35\%$ the dashboard logs \textit{``Soil moisture critical: x\%''} (\texttt{WARNING}) and the gateway yellow LED indicates active irrigation.
+        \item \textbf{Node Offline Alert:} If a node stops reporting for 12\,s (or its MQTT Last-Will message arrives) the dashboard logs \textit{``Zone X node went OFFLINE''}, the gateway halts irrigation and shows \texttt{ZONE A/B OFFLINE}; the node's values are displayed as ``--'' rather than stale numbers.
+        \item \textbf{Emergency Stop Alert:} Pressing the physical button or the web kill-switch turns the red LED on steadily, shows \texttt{!! E-STOP !!} / \texttt{SYSTEM HALTED} on the LCD, and logs \textit{``CRITICAL: global emergency stop triggered''} (\texttt{DANGER}).
+        \item \textbf{Remote Notification (text message / chat):} Every \texttt{WARNING}/\texttt{DANGER} event is also POSTed as JSON to a configurable webhook (\texttt{NOTIFY\_WEBHOOK}), which can be a Telegram bot or an SMS gateway so that the farmer receives a phone message such as \textit{``[SmartAgri] Reservoir critically low (8.0\%): pump locked out''}. Events are logged on the transition (start and end of a condition), not on every packet, so the phone is not flooded. This path is implemented but was not exercised in the simulation, which has no webhook endpoint.
     \end{itemize}
 \end{enumerate}
 
@@ -282,120 +308,76 @@ Figure~\ref{fig:system_arch} illustrates the 3D physical deployment layout acros
 \begin{tikzpicture}[
     font=\small,
     >=Stealth,
-    node distance=1.4cm and 1.8cm,
-    box/.style={draw=primary, thick, rounded corners=5pt, fill=blue!4, align=center, inner sep=7pt},
-    mqtt/.style={draw=secondary, thick, rounded corners=4pt, fill=secondary!10, align=center, inner sep=7pt},
-    cloudbox/.style={draw=codegreen, thick, rounded corners=6pt, fill=green!5, align=center, inner sep=7pt},
+    box/.style={draw=primary, thick, rounded corners=5pt, fill=blue!4, align=center, inner sep=6pt},
+    mqtt/.style={draw=secondary, thick, rounded corners=4pt, fill=secondary!10, align=center, inner sep=6pt},
+    cloudbox/.style={draw=codegreen, thick, rounded corners=6pt, fill=green!5, align=center, inner sep=6pt},
     lbl/.style={fill=white, font=\scriptsize\bfseries, inner sep=2pt}
 ]
-
-% Central Edge Gateway (anchor)
-\node[box, fill=orange!8, draw=orange!70!black, text width=6.2cm] (gw) {
-    \textbf{Node 3: Central Edge Gateway (ESP32)}\\
-    \scriptsize\textit{MQTT Client (Pub/Sub) + Local Rule Engine}\\[3pt]
-    \textbf{Local MMI:} $16\times2$ I2C LCD (\texttt{0x27}),\\
-    RGB Status LEDs, E-Stop Button (GPIO 15)
-};
-
-% Node 1 & Node 2 above Gateway
-\node[box, text width=5.6cm, above left=1.5cm and -1.8cm of gw] (n1) {
-    \textbf{Node 1: Crop Zone A (ESP32)}\\
-    \scriptsize\textit{MQTT Client (Pub/Sub)}\\[3pt]
-    \textbf{Sensors:} Soil ADC (GPIO 34),\\
-    DHT22 (GPIO 15), LDR (GPIO 35)\\[2pt]
-    \textbf{Actuator:} Solenoid Valve A (GPIO 23)
-};
-
-\node[box, text width=5.6cm, above right=1.5cm and -1.8cm of gw] (n2) {
-    \textbf{Node 2: Reservoir Zone B (ESP32)}\\
-    \scriptsize\textit{MQTT Client (Pub/Sub)}\\[3pt]
-    \textbf{Sensors:} HC-SR04 (GPIO 5/18),\\
-    Rain Switch (GPIO 19), DHT22 (GPIO 4)\\[2pt]
-    \textbf{Actuators:} Pump (GPIO 22), Buzzer (GPIO 21)
-};
-
-% Wi-Fi Router below Gateway
-\node[box, fill=gray!10, draw=gray!80!black, text width=6.2cm, below=1.2cm of gw] (router) {
-    \textbf{Wi-Fi Access Point / Broadband Router}\\
-    \scriptsize 2.4\,GHz IEEE 802.11 b/g/n $\mid$ NAT/DHCP Uplink
-};
-
-% Cloud Broker below Router
-\node[mqtt, text width=6.2cm, below=1.2cm of router] (broker) {
-    \textbf{MQTT Cloud Broker}\\
-    \scriptsize HiveMQ (\nolinkurl{broker.hivemq.com:1883})\\
-    Topic Prefix: \texttt{smartagri\_elc4015/\#}
-};
-
-% Backend Server left of Broker
-\node[cloudbox, text width=5.8cm, left=1.8cm of broker] (backend) {
-    \textbf{Backend Application Server}\\
-    \scriptsize Python Flask + Paho-MQTT Client\\
-    Thread-Safe Circular Buffers (\texttt{deque})\\
-    REST API (\texttt{/api/state}, \texttt{/api/control})
-};
-
-% Web MMI above Backend Server
-\node[cloudbox, fill=purple!6, draw=purple!70!black, text width=5.8cm, above=1.2cm of backend] (mmi) {
-    \textbf{Remote Web MMI}\\
-    \scriptsize Browser / Smartphone Dashboard\\
-    HTML5, Bootstrap 5, Chart.js\\
-    Live Charts, Alarms \& Overrides
-};
-
-% Connections
-\draw[->, thick, secondary] (n1.south) -- ([xshift=-1.2cm]gw.north) node[midway, left, lbl] {Wi-Fi / MQTT};
-\draw[->, thick, secondary] (n2.south) -- ([xshift=1.2cm]gw.north) node[midway, right, lbl] {Wi-Fi / MQTT};
-\draw[<->, thick, primary] (gw.south) -- (router.north) node[midway, right, lbl] {802.11 Wi-Fi};
-\draw[<->, thick, primary] (router.south) -- (broker.north) node[midway, right, lbl] {TCP/IP Internet};
-\draw[<->, thick, codegreen] (broker.west) -- (backend.east) node[midway, above, lbl] {MQTT};
-\draw[<->, thick, purple!80!black] (backend.north) -- (mmi.south) node[midway, right, lbl] {HTTP / JSON};
-
+% ---- Farm LAN (left)
+\node[box, text width=5.4cm] (n1) {\textbf{Node 1: Crop Zone A (ESP32)}\\ \scriptsize MQTT client (pub/sub)\\[2pt]
+  \textbf{Sensors:} soil ADC (GPIO 34), DHT22 (GPIO 15), LDR (GPIO 35)\\ \textbf{Actuator:} solenoid valve (GPIO 23)};
+\node[box, text width=5.4cm, below=0.7cm of n1] (n2) {\textbf{Node 2: Reservoir Zone B (ESP32)}\\ \scriptsize MQTT client (pub/sub)\\[2pt]
+  \textbf{Sensors:} HC-SR04 (GPIO 5/18), rain (GPIO 19), DHT22 (GPIO 4)\\ \textbf{Actuators:} pump (GPIO 22), buzzer (GPIO 21)};
+\node[box, fill=orange!8, draw=orange!70!black, text width=5.4cm, below=0.7cm of n2] (gw) {\textbf{Node 3: Edge Gateway (ESP32)}\\ \scriptsize MQTT client + rule engine + 5\,s heartbeat\\[2pt]
+  \textbf{Local MMI:} 16$\times$2 LCD (0x27), 3 LEDs, E-stop (GPIO 15)};
+% ---- Access point / local broker (middle)
+\node[mqtt, text width=5.0cm, right=2.6cm of n2] (ap) {\textbf{Wi-Fi AP / Router}\\ \scriptsize IEEE 802.11 b/g/n, 2.4\,GHz\\[2pt]
+  \textbf{MQTT broker (deployment):}\\ Mosquitto on a LAN mini-PC, bridged to the cloud\\ \scriptsize (simulation: \nolinkurl{broker.hivemq.com:1883})};
+% ---- Cloud (right)
+\node[cloudbox, text width=4.8cm, right=2.6cm of ap] (be) {\textbf{Backend Server}\\ \scriptsize Flask + Paho client\\ SQLite storage, CSV export\\ token-protected REST API};
+\node[cloudbox, fill=purple!6, draw=purple!70!black, text width=4.8cm, above=0.9cm of be] (mmi) {\textbf{Remote Web MMI}\\ \scriptsize Browser / smartphone\\ charts, alarms, overrides};
+\node[cloudbox, fill=yellow!10, draw=yellow!60!black, text width=4.8cm, below=0.9cm of be] (push) {\textbf{Notification webhook}\\ \scriptsize Telegram / SMS gateway};
+\draw[<->, thick, secondary] (n1.east) -- ++(1.0,0) |- ([yshift=0.5cm]ap.west) node[pos=0.25, lbl, right] {Wi-Fi/MQTT};
+\draw[<->, thick, secondary] (n2.east) -- (ap.west) node[midway, lbl] {Wi-Fi/MQTT};
+\draw[<->, thick, secondary] (gw.east) -- ++(1.0,0) |- ([yshift=-0.5cm]ap.west) node[pos=0.25, lbl, right] {Wi-Fi/MQTT};
+\draw[<->, thick, codegreen] (ap.east) -- (be.west) node[midway, lbl] {Internet (MQTT/TCP)};
+\draw[<->, thick, purple!80!black] (be.north) -- (mmi.south) node[midway, right, lbl] {HTTP/JSON};
+\draw[->, thick, yellow!60!black] (be.south) -- (push.north) node[midway, right, lbl] {HTTPS POST};
+\begin{scope}[on background layer]
+\node[draw=gray, dashed, rounded corners, fit=(n1)(n2)(gw), inner sep=8pt, label={[font=\scriptsize\bfseries]above:Farm LAN (field side)}] {};
+\end{scope}
 \end{tikzpicture}%
 }
-\caption{Complete Overall System Schematic showing Physical Layout, Sensors, Actuators, Edge Gateway, MQTT Protocol Components, Backend Server, and MMI.}
+\caption{Overall system schematic: all three ESP32 nodes are MQTT clients on the farm Wi-Fi LAN; the broker (local in deployment, HiveMQ in the simulation) routes node-to-gateway traffic and bridges to the cloud backend, web MMI and notification webhook.}
 \label{fig:system_block_schematic}
 \end{figure}
 
 \subsection{Physical Layout, Sensors, Actuators, and Gateway Deployment (i--iv)}
-As marked in Figures~\ref{fig:system_arch} and~\ref{fig:system_block_schematic}:
+As marked in Figures~\ref{fig:system_arch} and~\ref{fig:system_block_schematic} (the 3D picture is illustrative; the logical data paths are those of Figure~\ref{fig:system_block_schematic}):
 \begin{itemize}
-    \item \textbf{Zone A (Crop Field --- Node 1):} A capacitive soil moisture probe is buried 15\,cm deep in the crop root zone (GPIO 34); a DHT22 temperature/humidity sensor is mounted 1.5\,m above ground (GPIO 15); an LDR light sensor faces the sky (GPIO 35). A 12\,V solenoid valve actuator (GPIO 23) is fitted on the drip irrigation intake manifold.
-    \item \textbf{Zone B (Water Reservoir \& Weather Mast --- Node 2):} An HC-SR04 ultrasonic sensor (GPIO 5/18) is mounted on top of the 200\,cm water storage tank pointing down at the water surface; a rain sensor plate (GPIO 19) is mounted at a $30^\circ$ tilt on the weather mast alongside a DHT22 (GPIO 4). Actuators include the 0.5\,HP main feed pump relay (GPIO 22) at the tank base, a 5\,V piezo buzzer (GPIO 21), and a low-water warning LED (GPIO 2).
-    \item \textbf{Central Control Station (Gateway --- Node 3):} Located centrally between zones, housing the ESP32 Edge Gateway, a $16\times2$ I2C LCD, three status LEDs (Green/Yellow/Red), and an emergency stop pushbutton (GPIO 15).
+    \item \textbf{Zone A (Crop Field --- Node 1):} A capacitive soil moisture probe buried 15\,cm deep in the root zone (GPIO 34); a DHT22 temperature/humidity sensor on a post 1.5\,m above ground (GPIO 15); an LDR facing the sky (GPIO 35). A 12\,V normally-closed solenoid valve (GPIO 23, through a relay module with a flyback diode) is fitted on the drip-irrigation manifold.
+    \item \textbf{Zone B (Water Reservoir \& Weather Mast --- Node 2):} An HC-SR04 ultrasonic sensor (GPIO 5/18) on top of the 200\,cm tank pointing at the water surface (ECHO through a 1\,k$\Omega$/2\,k$\Omega$ divider because the ESP32 is not 5\,V tolerant); a rain plate (GPIO 19) tilted $30^\circ$ on the weather mast beside a DHT22 (GPIO 4). Actuators: the main feed pump relay (GPIO 22) at the tank base, a piezo buzzer (GPIO 21) and a low-water LED (GPIO 2).
+    \item \textbf{Central Control Station (Gateway --- Node 3):} Mounted centrally between the zones in a weatherproof box: ESP32, 16$\times$2 I2C LCD, Green/Yellow/Red LEDs and the emergency-stop pushbutton (GPIO 15).
 \end{itemize}
 
 \subsection{Communication Techniques and Justifications (v--vii)}
 \begin{itemize}
-    \item \textbf{(v) IoT Node-to-Gateway Technique:} \textbf{IEEE 802.11 b/g/n (2.4\,GHz Wi-Fi)}.\\
-    \textit{Justification:} Provides high data rate ($>54$\,Mbps), supports standard IP packets so JSON payloads travel without fragmentation, works natively on ESP32 microcontrollers, and integrates directly with the Wokwi simulation gateway (\texttt{Wokwi-GUEST}).
-    \item \textbf{(vi) Gateway-to-Server Transmission Technique:} \textbf{TCP/IP over Wi-Fi/Ethernet Uplink}.\\
-    \textit{Justification:} Ensures reliable, ordered delivery of aggregated telemetry and critical actuator commands across IP networks without packet loss.
-    \item \textbf{(vii) Internet Connectivity Technique:} \textbf{Broadband / 4G LTE Cellular Router with NAT and DHCP}.\\
-    \textit{Justification:} Widely available in rural and semi-urban farms, requires minimal setup, and provides continuous cloud reachability for remote monitoring from anywhere.
+    \item \textbf{(v) IoT node $\rightarrow$ gateway:} \textbf{IEEE 802.11 b/g/n Wi-Fi (2.4\,GHz) carrying MQTT through the farm broker.}\\
+    \textit{Justification:} native on the ESP32 (no extra radio module, lowest cost), IP-based so the same payload is used on the LAN and the Internet, and sufficient range ($\approx 100$\,m line of sight) for a single-farm deployment with an access point at the control station. For larger farms or poor Wi-Fi coverage LoRa would be preferred (km range, very low power) at the price of a lower data rate and a gateway radio; it was not chosen because the demanded 4\,s telemetry and bidirectional control are comfortable on Wi-Fi and it can be simulated in Wokwi.
+    \item \textbf{(vi) Gateway $\rightarrow$ backend server:} \textbf{MQTT over TCP/IP (port 1883, or 8883 with TLS) to the broker, which is bridged to the cloud.}\\
+    \textit{Justification:} TCP gives ordered, reliable delivery of commands; the broker decouples the gateway from the backend, so either can restart without the other noticing, and retained messages (emergency stop, node status) restore state after a reconnect.
+    \item \textbf{(vii) Internet connectivity:} \textbf{Fixed broadband, or a 4G LTE router where no line exists, with NAT/DHCP.}\\
+    \textit{Justification:} widely available in rural areas and needs only outbound connections (no open inbound ports on the farm), and the $\approx 150$\,B/s traffic of Table~\ref{tab:payload} fits any plan. Local control does \emph{not} depend on it: with the broker on the farm LAN, irrigation continues autonomously during an Internet outage and only remote monitoring is lost.
 \end{itemize}
 
 \subsection{Software Protocol and Component Placement (viii)}
-The system uses \textbf{MQTT v3.1.1} (Message Queuing Telemetry Transport) over TCP port 1883:
+The system uses \textbf{MQTT v3.1.1} over TCP \cite{mqtt}:
 \begin{itemize}
-    \item \textbf{Location of Protocol Components on Layout:} As marked in Figure~\ref{fig:system_block_schematic}, the \textbf{MQTT Clients} (Publishers and Subscribers) run on Node~1, Node~2, Node~3 (Edge Gateway), and the Python Backend Server, while the \textbf{MQTT Broker} resides in the cloud (\nolinkurl{broker.hivemq.com:1883}).
-    \item \textbf{Justification for MQTT:} (1) Ultra-lightweight 2-byte fixed header saves power and bandwidth; (2) Publish/Subscribe model decouples nodes so they do not need fixed IP addresses; (3) Instantaneous bidirectional command delivery without HTTP polling; (4) Built-in Last Will and Testament (LWT) notifies the dashboard immediately if any node loses connection.
+    \item \textbf{Placement of protocol components (Fig.~\ref{fig:system_block_schematic}):} MQTT \emph{clients} run on Node~1, Node~2, Node~3 and the Python backend; the MQTT \emph{broker} runs on the farm LAN (deployment) or at \nolinkurl{broker.hivemq.com} (simulation).
+    \item \textbf{Justification:} (1) 2-byte minimum header, low power and bandwidth; (2) publish/subscribe decouples the nodes, which need no fixed IPs; (3) instant bidirectional command delivery without polling; (4) Last-Will-and-Testament gives immediate offline detection; (5) retained messages restore the emergency-stop and node status after reboots. CoAP was considered but its request/response model suits polling less well than the many-to-many telemetry/command pattern needed here.
 \end{itemize}
-
-\noindent The MQTT topic hierarchy is structured as follows:
+\noindent Topic hierarchy (prefix \texttt{smartagri\_elc4015}):
 \begin{itemize}
-    \item \texttt{smartagri\_elc4015/zoneA/telemetry} $\rightarrow$ Node 1 publishes soil, climate, and valve state.
-    \item \texttt{smartagri\_elc4015/zoneA/control} $\leftarrow$ Node 1 receives valve commands (\texttt{"valve": 0/1}).
-    \item \texttt{smartagri\_elc4015/zoneB/telemetry} $\rightarrow$ Node 2 publishes tank depth, rain, and pump state.
-    \item \texttt{smartagri\_elc4015/zoneB/control} $\leftarrow$ Node 2 receives pump commands (\texttt{"pump": 0/1}).
-    \item \texttt{smartagri\_elc4015/gateway/telemetry} $\rightarrow$ Node 3 publishes system health and irrigation flags.
-    \item \texttt{smartagri\_elc4015/gateway/override} $\leftarrow$ Cloud dashboard sends emergency stop commands.
+    \item \texttt{zoneA/telemetry} (Node 1 $\rightarrow$) soil, climate, valve state; \texttt{zoneA/control} ($\rightarrow$ Node 1) \texttt{\{"valve":0/1\}}; \texttt{zoneA/status} retained online/offline (Last Will).
+    \item \texttt{zoneB/telemetry} (Node 2 $\rightarrow$) tank, rain, pump, alarm; \texttt{zoneB/control} ($\rightarrow$ Node 2) \texttt{\{"pump":0/1\}}; \texttt{zoneB/status} retained (Last Will).
+    \item \texttt{gateway/telemetry} (Node 3 $\rightarrow$) heartbeat, mode, status text --- also used by the field nodes as their dead-man signal; \texttt{gateway/status} retained (Last Will).
+    \item \texttt{gateway/override} (backend $\rightarrow$ Node 3) \texttt{\{"emergency\_stop"\}} (retained), \texttt{\{"mode":"auto|manual"\}}, \texttt{\{"valve"\}}, \texttt{\{"pump"\}}.
 \end{itemize}
 
 \subsection{Backend Servers and Man-Machine Interface (ix--x)}
 \begin{itemize}
-    \item \textbf{(ix) Backend Servers for Storage \& Processing:} Consists of (1) the \textbf{HiveMQ Cloud MQTT Broker} routing live messages and LWT flags, and (2) the \textbf{Python Flask Application Server} (\texttt{backend/app.py}), which runs a background MQTT listener, stores sliding-window history (40 samples) and event logs (30 entries) in thread-safe circular memory buffers (\texttt{collections.deque}), and exposes REST JSON APIs.
-    \item \textbf{(x) Man-Machine Interface (MMI):} Deployed in two tiers: a \textbf{Local Physical MMI} at the Edge Gateway ($16\times2$ I2C LCD, Green/Yellow/Red LEDs, Emergency Pushbutton) and a \textbf{Remote Web MMI} (responsive Bootstrap 5 and Chart.js dashboard accessible via desktop or mobile browsers).
+    \item \textbf{(ix) Backend servers for storage \& processing:} (1) the MQTT broker (Mosquitto \cite{mosquitto} locally, HiveMQ \cite{hivemq} in the simulation) and (2) the \textbf{Python Flask server} (\texttt{backend/app.py}), which subscribes to all node topics, validates and whitelists every field, stores raw telemetry, time-aligned chart samples and events in a \textbf{SQLite} database (so history survives restarts), serves REST endpoints, exports CSV (\texttt{/api/export.csv}), and raises edge-triggered alerts and webhook notifications.
+    \item \textbf{(x) Man-Machine Interface:} a \textbf{local MMI} at the gateway (16$\times$2 LCD cycling three pages every 2.5\,s, Green/Yellow/Red LEDs, emergency pushbutton) and a \textbf{remote web MMI} (Bootstrap~5 / Chart.js dashboard for desktop and mobile; control buttons require the access token).
 \end{itemize}
 
 % ==========================================
@@ -415,13 +397,17 @@ Table~\ref{tab:datasheets} lists the brand, exact model, electrical specificatio
 \textbf{Role / Component} & \textbf{Brand \& Exact Model} & \textbf{Key Electrical \& Operating Specs} & \textbf{Datasheet Ref.} \\
 \midrule
 Field Controllers (Nodes 1 \& 2) & Espressif ESP32-WROOM-32D (DevKit V1) & 240 MHz dual-core LX6, 520 KB SRAM, 4 MB Flash, 802.11 b/g/n Wi-Fi, 12-bit ADC, 3.3\,V logic & Espressif \cite{esp32} \\
-Edge Gateway Hub (Node 3) & Espressif ESP32 DevKit V1 + LCD1602 I2C & ESP32 master controller + HD44780 $16\times2$ LCD with PCF8574 I2C backpack (addr \texttt{0x27}), 5\,V DC & Espressif \cite{esp32}, TI PCF8574 \\
+Edge Gateway Hub (Node 3) & Espressif ESP32 DevKit V1 + LCD1602 I2C & ESP32 master controller + HD44780 $16\times2$ LCD with PCF8574 I2C backpack (addr \texttt{0x27}), 5\,V DC & Espressif \cite{esp32}, TI \cite{pcf8574} \\
 Temp \& Humidity Sensor & Aosong DHT22 (AM2302) & Digital 1-wire; $-40$ to $+80^\circ$C ($\pm 0.5^\circ$C); $0$--$100\%$RH ($\pm 2\%$RH); $3.3$--$5.5$\,V & Aosong \cite{dht22} \\
 Ultrasonic Level Sensor & ElecFreaks / SparkFun HC-SR04 & 40 kHz ultrasound; $2$ to $400$ cm range ($0.3$ cm precision); $10\,\mu$s trigger; 5\,V DC & HC-SR04 \cite{hcsr04} \\
 Soil Moisture Sensor & DFRobot Capacitive SEN0193 (v1.2) & Corrosion-resistant capacitive probe; analog $0.0$--$3.0$\,V output; $3.3$--$5.5$\,V supply & DFRobot \cite{dfrobot} \\
-Light Sensor (LDR) & Generic GL5528 Photoresistor & Peak response 540 nm; $10$--$20$ k$\Omega$ @ 10 Lux; 1 M$\Omega$ dark; 100 mW max & GL5528 Spec \\
-Actuator Relays & Songle SRD-05VDC-SL-C & Optocoupler isolated; 10\,A @ 250\,VAC / 30\,VDC; 5\,V DC coil; SPDT (NO/NC) & Songle \cite{songle} \\
-Warning Buzzer & Generic 5V Active Piezo & $\ge 85$ dB SPL @ 10 cm; 2300 Hz resonant frequency; $\le 30$ mA @ 5\,V DC & Piezo Spec \\
+Light Sensor (LDR) & Generic GL5528-class photoresistor & Peak response $\approx 540$\,nm; $\approx 10$--$20$\,k$\Omega$ @ 10\,lux; $\approx 1$\,M$\Omega$ dark; 100\,mW max (typical values) & Generic (typical values) \\
+Actuator Relays & Songle SRD-05VDC-SL-C & 10\,A @ 250\,VAC / 30\,VDC contacts; 5\,V DC coil; SPDT (NO/NC); optocoupler isolation is provided by the relay \emph{module}, not the relay itself & Songle \cite{songle} \\
+Warning Buzzer & Generic 5\,V piezo buzzer (driven with \texttt{tone()}) & Typically $\ge 80$\,dB @ 10\,cm, 2--4\,kHz resonance, $\le 30$\,mA; driven here at 1.2\,kHz & Generic (typical values) \\
+Rain Sensor & Generic FC-37 / YL-83 rain plate with comparator module & Digital output (active LOW) with adjustable threshold, 3.3--5\,V; simulated by a slide switch in Wokwi & Generic module \\
+Irrigation Valve & Generic 12\,V DC normally-closed 1/2'' solenoid valve & Closed when de-energised (fail-safe); $\approx 0.5$\,A coil, needs a flyback diode & Generic (rating from vendor) \\
+Main Pump & Generic single-phase 0.5\,HP water pump (contactor-switched) & Switched through the relay and a contactor sized for the motor's starting current & Generic (rating from nameplate) \\
+Relay Driver & 5\,V relay module (SRD-05VDC-SL-C relay) with transistor/opto input & Drivable from a 3.3\,V GPIO; flyback diode on the coil & Songle \cite{songle} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -433,113 +419,109 @@ Warning Buzzer & Generic 5V Active Piezo & $\ge 85$ dB SPL @ 10 cm; 2300 Hz reso
 
 This section explains the software modules developed for supervising \textbf{data collection}, \textbf{data query}, and \textbf{data delivery} across the edge nodes and cloud backend. Full source code files are stored in the project folders (\texttt{wokwi/} and \texttt{backend/}).
 
-\subsection{Data Collection: Node 1 Soil Moisture Mapping}
-Node 1 reads the analog soil sensor voltage on GPIO 34. The 12-bit ADC returns a value from 0 to 4095, which is converted into a percentage ($0\%$ to $100\%$):
+\subsection{Data Collection: Node 1 Soil Moisture and Fault-Aware Telemetry}
+Node 1 reads the analog soil voltage on GPIO 34 (12-bit ADC, 0--4095), converts it to a percentage \emph{in floating point}, and reports a failed DHT22 read as \texttt{null} with \texttt{sensor\_fault=1} instead of inventing a ``normal'' value:
 
 \begin{lstlisting}[language=C++]
-// Read analog soil moisture on GPIO 34
 int rawSoil = analogRead(SOIL_PIN);
+float soilPct = constrain(rawSoil * 100.0f / 4095.0f, 0.0f, 100.0f);
 
-// Map analog reading (0 - 4095) to soil moisture percentage (0% - 100%)
-float soilMoisturePct = map(rawSoil, 0, 4095, 0, 100);
-soilMoisturePct = constrain(soilMoisturePct, 0.0, 100.0);
+float temp = dht.readTemperature(), hum = dht.readHumidity();
+bool dhtOk = !(isnan(temp) || isnan(hum));
+if (dhtOk) { doc["temperature_c"] = serialized(String(temp, 1)); /* ... */ }
+else       { doc["temperature_c"] = nullptr; doc["humidity_pct"] = nullptr; }
+doc["sensor_fault"] = dhtOk ? 0 : 1;
 \end{lstlisting}
-\textit{Explanation:} Turning the knob changes the input voltage. The \texttt{map()} function translates this reading into a clear percentage. Values below $35\%$ indicate dry soil requiring water.
+\textit{Explanation:} The earlier integer \texttt{map()} truncated the reading to whole percent and substituted fixed defaults when the DHT22 failed, which hid faults. Values below $35\%$ indicate dry soil.
 
 \subsection{Data Collection \& Local Safety: Node 2 Water Level}
-Node 2 sends a 10-microsecond pulse from the HC-SR04 ultrasonic sensor and measures the echo return time to compute water depth inside the 200\,cm tank:
+Node 2 sends a 10\,$\mu$s pulse, times the echo and computes the water depth in the 200\,cm tank. \emph{No echo is treated as a fault, never as a safe level}, and the safety check runs every 500\,ms independently of telemetry:
 
 \begin{lstlisting}[language=C++]
-// Send a 10-microsecond trigger pulse
-digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(2);
-digitalWrite(PIN_TRIG, HIGH); delayMicroseconds(10);
-digitalWrite(PIN_TRIG, LOW);
-
-// Measure echo return time and calculate distance using speed of sound (0.0343 cm/us)
 long duration = pulseIn(PIN_ECHO, HIGH, 30000);
-float airDistanceCm = duration * 0.0343 / 2.0;
+if (duration == 0) return false;                       // no echo -> fault
+float airGapCm = duration * 0.0343f / 2.0f;
+waterDepthCm = constrain(TANK_TOTAL_DEPTH_CM - airGapCm, 0, TANK_TOTAL_DEPTH_CM);
+levelPct = waterDepthCm / TANK_TOTAL_DEPTH_CM * 100.0f;
 
-float waterDepthCm = TANK_TOTAL_DEPTH_CM - airDistanceCm;
-float levelPct = (waterDepthCm / TANK_TOTAL_DEPTH_CM) * 100.0;
+// superviseSafety(), every 500 ms
+sensorFault = !measureWaterLevel();
+if (sensorFault || levelPct < 15.0)       alarmActive = true;   // lockout
+else if (levelPct >= 20.0)                alarmActive = false;  // hysteresis release
+if (alarmActive && pumpState) setPump(false, "FAIL-SAFE: low water / sensor fault");
+if (pumpState && millis() - lastGatewaySeen > 20000)
+                                          setPump(false, "FAIL-SAFE: gateway heartbeat lost");
 \end{lstlisting}
-
-If the water level drops below $15\%$, Node 2 immediately shuts down the pump locally to prevent motor damage:
-
-\begin{lstlisting}[language=C++]
-// Low Water Safety Lockout Check
-if (levelPct < 15.0) {
-    if (!alarmActive) {
-        alarmActive = true;
-        pumpState = false;              // Immediately shut down pump
-        digitalWrite(PUMP_RELAY, LOW);  // De-energize pump relay
-        digitalWrite(WARNING_LED, HIGH);// Light up red warning LED
-        tone(BUZZER_PIN, 1200, 300);    // Sound audible buzzer alarm
-    }
-}
-\end{lstlisting}
-\textit{Explanation:} This acts as a local safety barrier. Even if a remote command tries to start the pump, Node 2 blocks it while the tank is empty.
+\textit{Explanation:} The lock-out acts locally: even if the gateway or the cloud commands the pump, \texttt{setPump()} refuses to start it while the lockout is active. The dead-man line closes the pump if the gateway stops talking.
 
 \subsection{Data Processing \& Command Delivery: Node 3 Gateway Engine}
-The gateway checks collected telemetry every 1.5 seconds and delivers control commands to Node 1 and Node 2 over MQTT:
+The gateway re-evaluates the rules every 1.5\,s using \emph{only} the telemetry it received over MQTT, in strict priority order:
 
 \begin{lstlisting}[language=C++]
-if (emergencyStop) {
-    sendZoneAValveCommand(0); sendZoneBPumpCommand(0);
-    setStatusLEDs(false, false, true); // Red Alert LED
-    return;
-}
-if (zoneB.reservoirLevel < 15.0 || zoneB.rainDetected == 1) {
-    sendZoneAValveCommand(0); sendZoneBPumpCommand(0);
-    setStatusLEDs(false, false, true); // Red Alert / Rain Stop
-    return;
-}
-if (zoneA.soilMoisture < 35.0) {
-    sendZoneAValveCommand(1); sendZoneBPumpCommand(1);
-    setStatusLEDs(false, true, false); // Yellow LED: Irrigating
-} else if (zoneA.soilMoisture >= 65.0) {
-    sendZoneAValveCommand(0); sendZoneBPumpCommand(0);
-    setStatusLEDs(true, false, false); // Green LED: Normal Ready
-}
+if (emergencyStop)                        { applyDesired(false,false,true); return; }
+if (!zoneAOnline() || !zoneBOnline())     { applyDesired(false,false,true); return; } // stale data
+if (zoneB.reservoirLevel < 15 || zoneB.alarmActive || zoneB.sensorFault) lowWaterLatched = true;
+else if (zoneB.reservoirLevel >= 20)      lowWaterLatched = false;
+if (lowWaterLatched)                      { applyDesired(false,false,true); return; }
+if (manualMode)                           { applyDesired(manualValve, manualPump && manualValve, false); return; }
+if (zoneB.rainDetected)                   { irrigating = false; applyDesired(false,false,false); return; }
+if (zoneA.soilMoisture < 35)       irrigating = true;
+else if (zoneA.soilMoisture >= 65) irrigating = false;       // hysteresis band 35..65
+applyDesired(irrigating, irrigating, false);
 \end{lstlisting}
-\textit{Explanation:} Safety rules execute first: emergency stops, low water, or rainfall immediately shut off irrigation. Only when conditions are safe does dry soil ($<35\%$) start the pump and valve, stopping automatically at $65\%$.
+\textit{Explanation:} Safety rules come first; the $35\%$/$65\%$ hysteresis prevents valve chatter. \texttt{applyDesired()} sequences the actuators (valve opens before the pump starts; pump stops before the valve closes) except in a safety stop, where everything is switched off at once. Commands are re-sent only while the node's reported state differs from the desired state, so lost messages are retried without flooding the broker.
 
 \subsection{Cloud Backend: Supervision, Data Query, and Data Delivery}
-The Python Flask server (\texttt{backend/app.py}) supervises incoming MQTT collection using a re-entrant thread lock (\texttt{threading.RLock()}), provides REST endpoints for \textbf{data query} (\texttt{/api/state}, \texttt{/api/history}), and handles \textbf{data/command delivery} to field actuators (\texttt{/api/control/*}):
+The Flask server (\texttt{backend/app.py}) \textbf{collects} telemetry from MQTT (whitelisting fields and rejecting non-numeric values), \textbf{stores} it in SQLite, answers \textbf{queries} (\texttt{/api/state}, \texttt{/api/history}, \texttt{/api/export.csv}) and \textbf{delivers} operator commands (\texttt{/api/control/*}) to the gateway. Control endpoints require the access token, validate their input and are rate-limited (the emergency stop never is):
 
 \begin{lstlisting}[language=Python]
-lock = threading.RLock()
+def guard(key, field, rate_limit=True):
+    if not authorized():                       # X-API-Key, constant-time compare
+        return None, (jsonify(error="unauthorized"), 401)
+    val = parse_bit(request, field)            # must be integer 0 or 1
+    if val is None:
+        return None, (jsonify(error=f"'{field}' must be 0 or 1"), 400)
+    if rate_limit and rate_limited(key):       # >= 2 s between commands
+        return None, (jsonify(error="rate limited"), 429)
+    return val, None
 
-@app.route("/api/state")
-def get_state():
-    now_ts = time.time()
-    with lock:
-        system_state["zoneA"]["is_online"] = (now_ts - system_state["zoneA"]["last_seen"] < 12)
-        state_copy = {k: dict(system_state[k]) for k in ("zoneA", "zoneB", "gateway")}
-        return jsonify({"state": state_copy, "logs": list(system_state["event_logs"])})
-
-@app.route("/api/control/valve", methods=["POST"])
-def control_valve():
-    state = int((request.json or {}).get("state", 0))
-    mqtt_client.publish(TOPIC_ZONE_A_CMD, json.dumps({"valve": state}))
-    add_event_log("Cloud Dashboard", f"Manual Override: Valve A {'OPEN' if state else 'CLOSED'}", "info")
-    return jsonify({"success": True, "state": state})
+def edge_alert(name, active, source, msg_on, msg_off, severity):
+    prev = active_alerts.get(name, False); active_alerts[name] = active
+    if active and not prev:   add_event_log(source, msg_on, severity); notify(severity, msg_on)
+    elif prev and not active: add_event_log(source, msg_off, "info")
 \end{lstlisting}
-\textit{Explanation:} Using \texttt{RLock()} prevents thread deadlocks while querying live node states and history buffers. When a user clicks a control button on the web dashboard, Flask publishes the JSON command over MQTT directly to the target node.
+\textit{Explanation:} A \texttt{threading.RLock} protects the shared state; \texttt{edge\_alert()} logs when a condition begins or ends so the 30-entry log is not flooded by one message per telemetry packet. Valve/pump commands go to \texttt{gateway/override}, so the gateway (the single controller) executes them and the dashboard can never fight the rule engine.
 
 % ==========================================
 % SECTION 7: SECURITY SERVICES
 % ==========================================
 \section{Security Services for Safe Operation}
 
-To protect the IoT system against unauthorized network access, data tampering, and physical hardware faults, the following security services are incorporated:
+An unauthenticated actuator command can flood a field or burn out a pump, so security here is also a safety issue. Table~\ref{tab:security} lists the threats considered, the control applied, and --- explicitly --- whether the control is \textbf{implemented in the delivered code} or is a \textbf{deployment design} that the public-broker simulation cannot demonstrate.
 
-\begin{enumerate}
-    \item \textbf{Confidentiality \& Integrity (TLS 1.3 / MQTTS):} In production deployments, all MQTT traffic runs over port 8883 with TLS encryption, preventing eavesdropping or packet tampering across public networks.
-    \item \textbf{Authentication \& Access Control (Topic ACLs):} Each device authenticates with a unique client identity and credentials. Topic Access Control Lists restrict Node~1 to Zone~A topics and Node~2 to Zone~B topics so a compromised node cannot issue unauthorized pump commands.
-    \item \textbf{Hardware Availability \& Fail-Safe Relays:} Actuator relays are wired in a normally-closed (NC) de-energized fail-safe state: if power fails or a board reboots, valves and pumps immediately close to prevent flooding.
-    \item \textbf{Fault Recovery (Watchdog Timers):} The ESP32 hardware watchdog timer automatically resets any microcontroller if its firmware stalls or loses network connectivity.
-    \item \textbf{Command Rate Limiting:} The Flask backend limits how rapidly actuators can be toggled, protecting solenoid coils and motors from rapid-cycling damage.
-\end{enumerate}
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Threat model and security services}
+\label{tab:security}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm} L >{\raggedright\arraybackslash}p{2.6cm}}
+\toprule
+\textbf{Threat / service} & \textbf{Control} & \textbf{Status} \\
+\midrule
+Eavesdropping, tampering (confidentiality, integrity) & MQTT over TLS (port 8883) with a broker certificate; the backend supports \texttt{MQTT\_TLS=1}; ESP32 uses \texttt{WiFiClientSecure} with the CA certificate pinned & Backend: implemented. Firmware: deployment design (simulation uses plain 1883 on a public broker) \\
+Spoofed node / unauthorised publisher (authentication) & Per-device MQTT username/password (all sketches and the backend read \texttt{MQTT\_USER}/\texttt{MQTT\_PASS}); broker ACL: Node~1 may publish only \texttt{zoneA/telemetry} and read \texttt{zoneA/control}, Node~2 likewise for Zone~B, only the gateway and backend may publish \texttt{*/control} and \texttt{gateway/override} & Credentials support implemented; ACL file is a broker-side deployment step \\
+Unauthorised operator commands & Control endpoints require a secret token (\texttt{X-API-Key}, constant-time comparison); a random token is generated at start-up if none is configured; server binds to \texttt{127.0.0.1} by default & Implemented and tested (401 without token) \\
+Malformed / hostile payloads & Backend ignores non-JSON, accepts only whitelisted keys, rejects strings, NaN and infinities; control inputs must be exact integers 0/1; dashboard HTML-escapes all log text & Implemented and tested \\
+Command flooding / actuator wear & Minimum 2\,s between valve/pump/mode commands (HTTP 429); the emergency stop is exempt; gateway re-sends a command only while the node state differs & Implemented and tested \\
+Availability: lost link or dead gateway & Dead-man timers (20\,s) on both field nodes; gateway halts when a node is stale; MQTT Last-Will status; retained emergency stop survives a gateway reboot; non-blocking reconnect logic & Implemented and tested in the simulator (TC-E) \\
+Availability: firmware hang & ESP32 task watchdog \cite{espwdt} (30\,s) on all nodes & Implemented (firmware) \\
+Unsafe power-up / power loss & Actuators initialised OFF at boot; relays wired so that the valve (normally-closed solenoid) and pump contactor are de-energised on power loss & Firmware: implemented. Wiring: design \\
+Physical tampering, firmware theft & Flash encryption, secure boot and signed OTA updates on the ESP32; lockable enclosure for the gateway & Deployment design \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent \textbf{Limitations (stated honestly).} In the simulation all clients share the public HiveMQ broker on an unauthenticated, unencrypted port under a long, project-specific topic prefix; anyone who learned that prefix could publish to it. This is acceptable for a demonstration with no real actuators and is exactly what the TLS/credential/ACL rows above remove in a deployment. The dashboard token is a shared secret over plain HTTP on \texttt{localhost}; a remote deployment must place the backend behind HTTPS (reverse proxy) and use per-user accounts.
 
 % ==========================================
 % SECTION 8: SIMULATION DETAILS & TEST CASES
@@ -550,12 +532,17 @@ To protect the IoT system against unauthorized network access, data tampering, a
 The embedded multi-node hardware network was simulated using the browser-based \textbf{Wokwi Embedded Systems Simulator} (\url{https://wokwi.com}) \cite{wokwi}, connected over virtual Wi-Fi (\texttt{Wokwi-GUEST}) to the public \textbf{HiveMQ MQTT Broker} (\texttt{broker.hivemq.com:1883}). The cloud backend and dashboard were executed locally using \textbf{Python 3.11} (\texttt{Flask} and \texttt{paho-mqtt}).
 
 \subsection{Steps for Setting Up the Simulation Software (b)}
-To deploy and run the simulation on a laptop:
+\textbf{Requirements:} a modern browser (Wokwi), Python~3.9 or later, and Internet access to the MQTT broker. To run the cloud side on a laptop:
+\begin{lstlisting}[language=bash]
+pip install -r backend/requirements.txt     # flask, paho-mqtt
+python backend/app.py                       # prints the dashboard URL and the control token
+\end{lstlisting}
+To simulate the three ESP32 nodes:
 \begin{enumerate}
-    \item Open \url{https://wokwi.com/projects/new/esp32} in three separate browser tabs (one per node).
-    \item Copy \texttt{sketch.ino} and \texttt{diagram.json} from \texttt{wokwi/node1\_zoneA/}, \texttt{wokwi/node2\_zoneB/}, and \texttt{wokwi/node3\_gateway/} into each tab.
-    \item Open the Wokwi \textbf{Library Manager} tab and install the required libraries shown in Figure~\ref{fig:wokwi_libs} (\texttt{DHT sensor library}, \texttt{PubSubClient}, \texttt{Adafruit Unified Sensor}, \texttt{ArduinoJson}, and \texttt{LiquidCrystal I2C}).
-    \item Click \textbf{Start Simulation} in all three tabs, then launch the local dashboard server via \texttt{python backend/app.py} and open \url{http://localhost:5000}.
+    \item Open \url{https://wokwi.com/projects/new/esp32} in three browser tabs (one per node).
+    \item Copy \texttt{sketch.ino}, \texttt{diagram.json} and \texttt{libraries.txt} from \texttt{wokwi/node1\_zoneA/}, \texttt{wokwi/node2\_zoneB/} and \texttt{wokwi/node3\_gateway/} into the three tabs. The versions in \texttt{libraries.txt} are pinned (e.g.\ \texttt{ArduinoJson@6.21.5}); Figure~\ref{fig:wokwi_libs} shows the resulting Library Manager.
+    \item Press \textbf{Start Simulation} in all tabs, open \url{http://localhost:5000} and paste the control token printed by the backend when the first control button is used.
+    \item Without Wokwi, the whole network can be reproduced by \texttt{python backend/virtual\_multi\_node\_sim.py}, which also accepts fault-injection messages (Section~\ref{sec:netval}).
 \end{enumerate}
 
 \begin{figure}[H]
@@ -607,11 +594,16 @@ Table~\ref{tab:sim_params} lists the configuration parameters entered into the n
 \midrule
 Wi-Fi SSID / Password & \texttt{Wokwi-GUEST} / (empty) & Virtual Wi-Fi gateway for internet access \\
 MQTT Broker / Port & \texttt{broker.hivemq.com} / \texttt{1883} & Public cloud broker linking all 3 nodes \\
-Telemetry Interval & \texttt{4000 ms} (Nodes), \texttt{5000 ms} (GW) & Periodic sensor reporting rate \\
+Telemetry Interval & \texttt{4000 ms} (Nodes), \texttt{5000 ms} (GW heartbeat) & Periodic reporting rate \\
+Node offline timeout & \texttt{12 s} & Gateway/dashboard declare a node stale \\
+Dead-man timeout & \texttt{20 s} & Field node closes valve/pump if gateway silent \\
+Max continuous run & \texttt{30 min} & Hard limit for valve and pump \\
+Task watchdog & \texttt{30 s} & ESP32 resets if \texttt{loop()} stalls \\
+Manual-mode timeout & \texttt{10 min} & Gateway returns to AUTO \\
 Decision Loop Interval & \texttt{1500 ms} & Edge gateway rule evaluation period \\
 Soil Dry / Wet Thresholds & \texttt{35.0\%} / \texttt{65.0\%} & Hysteresis limits to start/stop irrigation \\
 Tank Total Depth & \texttt{200.0 cm} & Maximum water tank height for HC-SR04 \\
-Critical Low Water Limit & \texttt{15.0\%} (\texttt{30.0 cm}) & Safety threshold for pump lockout \& buzzer \\
+Critical Low Water Limit & \texttt{15.0\%} (\texttt{30.0 cm}), release at \texttt{20.0\%} & Pump lockout \& buzzer with hysteresis \\
 I2C LCD Address & \texttt{0x27} ($16\times2$ chars) & Gateway LCD communication address \\
 \bottomrule
 \end{tabularx}
@@ -660,7 +652,7 @@ Figure~\ref{fig:lcd_screen} shows the local $16\times2$ I2C LCD display on Node~
     \item Gateway Yellow LED turned ON (Irrigating).
     \item Node 1 Valve A Green LED turned ON (\texttt{"valve\_state": 1}).
     \item Node 2 Main Pump Blue LED turned ON (\texttt{"pump\_state": 1}).
-    \item Gateway LCD displayed: \texttt{Vlv: ON Pmp: ON}.
+    \item The LCD status page displayed \texttt{IRRIGATING}.
 \end{itemize}
 
 \begin{figure}[H]
@@ -692,7 +684,7 @@ Figure~\ref{fig:lcd_screen} shows the local $16\times2$ I2C LCD display on Node~
 \begin{itemize}
     \item Valve A turned OFF (Green LED off).
     \item Main Pump turned OFF (Blue LED off).
-    \item Gateway Red warning LED turned ON, and LCD displayed: \texttt{STATUS: RAIN STOP}.
+    \item Gateway Red warning LED turned ON, and the LCD status page displayed \texttt{RAIN - NO IRRIG}.
 \end{itemize}
 
 \begin{figure}[H]
@@ -722,9 +714,9 @@ Figure~\ref{fig:lcd_screen} shows the local $16\times2$ I2C LCD display on Node~
 \textbf{Setup:} The ultrasonic distance slider on Node 2 was dragged to $> 175$~cm, simulating an empty tank ($1.2\%$ capacity, $2.3$~cm water depth).\\
 \textbf{Result:} The system executed a safety shutdown to protect the pump:
 \begin{itemize}
-    \item Node 2 sounded the piezo buzzer and lit the Red warning LED.
+    \item Node 2 lit the Red warning LED and sounded the pulsing buzzer.
     \item The pump was locked out and could not be started (\texttt{"pump\_state": 0}).
-    \item Gateway LCD displayed: \texttt{ALARM: LOW WATER}.
+    \item Gateway LCD status page displayed \texttt{LOW WATER ALARM}.
 \end{itemize}
 
 \begin{figure}[H]
@@ -750,7 +742,7 @@ Figure~\ref{fig:lcd_screen} shows the local $16\times2$ I2C LCD display on Node~
 \begin{itemize}
     \item Valve A and the Main Pump shut off automatically.
     \item Gateway Yellow LED turned OFF, and Green ``Normal'' LED turned ON.
-    \item Gateway LCD displayed: \texttt{SYSTEM: READY OK}.
+    \item Gateway LCD status page displayed \texttt{SYSTEM READY}.
 \end{itemize}
 
 \begin{figure}[H]
@@ -801,6 +793,66 @@ Figure~\ref{fig:lcd_screen} shows the local $16\times2$ I2C LCD display on Node~
     \caption{Test Case 5: Cloud dashboard monitoring and automated event logging.}
 \end{figure}
 
+\subsection{Network-Level Validation by Fault Injection (TC-A to TC-E and API tests)}
+\label{sec:netval}
+The Wokwi test cases above exercise the firmware one node at a time with manual controls. To test the \emph{interaction} of the nodes, the gateway rules, the broker and the backend under faults, the Python simulator (\texttt{backend/virtual\_multi\_node\_sim.py}) re-implements the three firmwares as independent MQTT clients (the gateway sees only what it receives over MQTT, exactly as the ESP32 does) and a fault-injection topic drives scripted scenarios. The suite runs against a local Mosquitto broker with the real backend (\texttt{backend/tests/run\_scenario\_test.sh}; telemetry period 0.5\,s, so all timers are scaled by $1/8$; the raw logs are in \texttt{docs/evidence/}). The Python code is a model of the firmware logic, so it validates the \emph{design}; the ESP32 sketches themselves were validated in Wokwi.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Scripted fault-injection results (backend event log, \texttt{docs/evidence/scenario\_backend\_events.txt})}
+\label{tab:netval}
+\begin{tabularx}{\textwidth}{l L L c}
+\toprule
+\textbf{ID} & \textbf{Injected fault} & \textbf{Observed behaviour} & \textbf{Result} \\
+\midrule
+TC-A & Soil moisture forced to 20\,\% & Gateway opens Valve~A, then starts the pump (valve-first sequence); dashboard logs ``Valve A OPENED'', ``Main pump STARTED'' & Pass \\
+TC-B & Rain starts while irrigating & Pump stops first, then valve closes; status \texttt{RAIN - NO IRRIG}; logged as WARNING; irrigation resumes when rain stops & Pass \\
+TC-C & Tank forced to 8\,\% & Node~2 stops the pump locally at once, gateway closes the valve, status \texttt{LOW WATER ALARM}, DANGER event; lockout released only after the tank is refilled to $\ge 20\%$ & Pass \\
+TC-D & Ultrasonic sensor fault (no echo) & Reservoir reported as \texttt{null} with \texttt{sensor\_fault=1}; pump locked out, status \texttt{TANK SENSOR FLT}; \emph{not} treated as a safe level; cleared on recovery & Pass \\
+TC-E & Gateway killed while irrigating & Both field nodes log ``FAIL-SAFE: gateway heartbeat lost'' and close the valve and pump after the dead-man timeout (20\,s on real hardware, 2.5\,s in the scaled run); dashboard later logs the gateway OFFLINE & Pass \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent An excerpt of the simulator log for TC-E (timestamps real, period scaled):
+\begin{lstlisting}
+[14:13:58] [Inject]   applied {'kill': 'gateway'}
+[14:14:01] [Node2]    FAIL-SAFE: gateway heartbeat lost -> pump OFF
+[14:14:01] [Node1]    FAIL-SAFE: gateway heartbeat lost -> valve CLOSED
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Backend API and robustness tests (\texttt{backend/tests/run\_api\_security\_test.sh})}
+\label{tab:apitest}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Request} & \textbf{Expected} & \textbf{Observed} \\
+\midrule
+Control command without token / wrong token & 401 & 401 / 401 \\
+Non-numeric state, state $=5$, non-JSON body & 400 & 400 / 400 / 400 \\
+Valid valve command & 200 & 200 \\
+Second command within 2\,s & 429 & 429 \\
+Invalid mode / unknown export table & 400 & 400 / 400 \\
+Emergency stop twice in a row (never rate-limited) & 200, 200 & 200, 200 \\
+After manual valve command (soil already 85\,\%) & valve stays open in MANUAL & valve open, status \texttt{MANUAL MODE} \\
+After emergency stop & valve and pump closed, \texttt{E-STOP ACTIVE} & valve 0, pump 0 \\
+Telemetry with extra key, string value, $10^{999}$, or non-JSON & rejected, no crash & key not stored, value unchanged, no error \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Defects found and fixed during this validation.} A storage error inside the MQTT callback dropped the broker connection (now caught and logged), and a partial telemetry packet raised a \texttt{KeyError} in the valve-transition logging (now guarded). Both were found by these tests and are covered by them.
+
+\IfFileExists{images/tc6_gateway_loss_node1.png}{%
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.45\textwidth]{tc6_gateway_loss_node1.png}
+    \caption{Wokwi: Node~1 serial monitor showing the fail-safe valve closure after the gateway tab was stopped.}
+\end{figure}}{}
+
 % ==========================================
 % REFERENCES
 % ==========================================
@@ -847,6 +899,23 @@ Songle Corp., 2015.
 U.~Hermann,
 ``Wokwi: Online ESP32, STM32 and Arduino Simulator Documentation,''
 Wokwi Systems, 2024. [Online]. Available: \url{https://docs.wokwi.com}
+
+\bibitem{pcf8574}
+Texas Instruments,
+``PCF8574 Remote 8-Bit I/O Expander for I2C Bus,'' Datasheet.
+[Online]. Available: \url{https://www.ti.com/lit/ds/symlink/pcf8574.pdf}
+
+\bibitem{hivemq}
+HiveMQ,
+``Public MQTT Broker.'' [Online]. Available: \url{https://www.hivemq.com/mqtt/public-mqtt-broker/}
+
+\bibitem{mosquitto}
+Eclipse Foundation,
+``Eclipse Mosquitto: An open source MQTT broker.'' [Online]. Available: \url{https://mosquitto.org}
+
+\bibitem{espwdt}
+Espressif Systems,
+``Watchdog Timers,'' ESP-IDF Programming Guide. [Online]. Available: \url{https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/system/wdts.html}
 
 \bibitem{course}
 Prof.~Mahmoud El-Hadidi,

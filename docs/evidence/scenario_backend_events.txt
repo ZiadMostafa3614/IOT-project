@@ -1,0 +1,42 @@
+20:19:14  INFO    Cloud Backend  Connected to MQTT broker 127.0.0.1
+20:19:16  WARNING Zone A Node    Soil moisture critical: 30.9% (< 35%)
+20:19:16  INFO    Gateway        Decision engine state: ZONE A OFFLINE
+20:19:17  INFO    Gateway        Decision engine state: IRRIGATING
+20:19:17  INFO    Zone A Node    Valve A OPENED
+20:19:17  INFO    Zone B Node    Main pump STARTED
+20:19:18  WARNING Zone B Node    Rain detected - irrigation inhibited
+20:19:18  INFO    Zone A Node    Soil moisture recovered above the dry threshold
+20:19:18  INFO    Gateway        Decision engine state: RAIN - NO IRRIG
+20:19:18  INFO    Zone B Node    Main pump STOPPED
+20:19:19  INFO    Zone A Node    Valve A CLOSED
+20:19:19  WARNING Zone A Node    Soil moisture critical: 19.2% (< 35%)
+20:19:19  INFO    Zone B Node    Rain stopped
+20:19:20  INFO    Gateway        Decision engine state: IRRIGATING
+20:19:20  INFO    Zone A Node    Valve A OPENED
+20:19:20  INFO    Zone B Node    Main pump STARTED
+20:19:21  INFO    Zone A Node    Soil moisture recovered above the dry threshold
+20:19:21  DANGER  Zone B Node    Reservoir critically low (6.1%): pump locked out
+20:19:21  INFO    Zone B Node    Main pump STOPPED
+20:19:22  INFO    Zone A Node    Valve A CLOSED
+20:19:22  INFO    Gateway        Decision engine state: LOW WATER ALARM
+20:19:23  WARNING Zone A Node    Soil moisture critical: 34.8% (< 35%)
+20:19:23  INFO    Zone B Node    Reservoir recovered - pump lockout released
+20:19:23  INFO    Gateway        Decision engine state: IRRIGATING
+20:19:24  INFO    Zone A Node    Soil moisture recovered above the dry threshold
+20:19:24  INFO    Zone A Node    Valve A OPENED
+20:19:24  INFO    Zone B Node    Main pump STARTED
+20:19:25  DANGER  Zone B Node    Ultrasonic sensor fault - pump locked out (fail-safe)
+20:19:25  INFO    Zone B Node    Main pump STOPPED
+20:19:25  INFO    Gateway        Decision engine state: TANK SENSOR FLT
+20:19:25  INFO    Zone A Node    Valve A CLOSED
+20:19:26  INFO    Zone B Node    Ultrasonic sensor recovered
+20:19:26  INFO    Gateway        Decision engine state: IRRIGATING
+20:19:27  INFO    Zone A Node    Valve A OPENED
+20:19:27  INFO    Zone B Node    Main pump STARTED
+20:19:28  WARNING Zone A Node    Soil moisture critical: 23.7% (< 35%)
+20:19:29  INFO    Zone A Node    Soil moisture recovered above the dry threshold
+20:19:32  INFO    Zone B Node    Main pump STOPPED
+20:19:32  INFO    Zone A Node    Valve A CLOSED
+20:19:34  WARNING Zone A node    Zone A node went OFFLINE
+20:19:34  WARNING Zone B node    Zone B node went OFFLINE
+20:19:42  WARNING Edge gateway   Edge gateway went OFFLINE

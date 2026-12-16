@@ -4,6 +4,10 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+*.db
+
+# Local backup folder
+IOT_project_fixed/
 
 # LaTeX intermediates
 *.aux

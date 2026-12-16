@@ -1,0 +1,160 @@
+======================================================================
+  SMART AGRICULTURE VIRTUAL MULTI-NODE SIMULATOR  broker=127.0.0.1:1884  period=0.5s
+======================================================================
+[20:19:16] [Scenario] TC-A dry soil -> autonomous irrigation
+[20:19:16] [Scenario] inject {'soil': 20}
+[20:19:16] [Node2] tank=78.2% pump=0 rain=0 alarm=0
+[20:19:16] [Node1] soil=30.9% valve=0
+[20:19:16] [Gateway] status=ZONE A OFFLINE mode=auto
+[20:19:16] [Inject] applied {'soil': 20}
+[20:19:16] [Node1] soil=19.5% valve=0
+[20:19:16] [Node2] tank=78.4% pump=0 rain=0 alarm=0
+[20:19:16] [Node1] command: valve -> 1
+[20:19:16] [Gateway] -> Zone A valve OPEN
+[20:19:17] [Gateway] status=IRRIGATING mode=auto
+[20:19:17] [Node1] command: valve -> 1
+[20:19:17] [Gateway] -> Zone A valve OPEN
+[20:19:17] [Node2] tank=78.7% pump=0 rain=0 alarm=0
+[20:19:17] [Node1] soil=25.0% valve=1
+[20:19:17] [Node2] command: pump -> 1
+[20:19:17] [Gateway] -> Zone B pump ON
+[20:19:17] [Node2] tank=76.4% pump=1 rain=0 alarm=0
+[20:19:17] [Node1] soil=29.8% valve=1
+[20:19:17] [Gateway] status=IRRIGATING mode=auto
+[20:19:18] [Scenario] TC-B rain starts while irrigating -> inhibit
+[20:19:18] [Scenario] inject {'rain': 1}
+[20:19:18] [Inject] applied {'rain': 1}
+[20:19:18] [Node1] soil=35.7% valve=1
+[20:19:18] [Node2] tank=75.2% pump=1 rain=1 alarm=0
+[20:19:18] [Gateway] -> Zone B pump OFF
+[20:19:18] [Node2] command: pump -> 0
+[20:19:18] [Gateway] status=RAIN - NO IRRIG mode=auto
+[20:19:18] [Gateway] -> Zone B pump OFF
+[20:19:18] [Node2] command: pump -> 0
+[20:19:18] [Node2] tank=75.3% pump=0 rain=1 alarm=0
+[20:19:18] [Node1] soil=40.2% valve=1
+[20:19:18] [Gateway] -> Zone A valve CLOSE
+[20:19:18] [Node1] command: valve -> 0
+[20:19:19] [Node2] tank=75.5% pump=0 rain=1 alarm=0
+[20:19:19] [Node1] soil=39.4% valve=0
+[20:19:19] [Gateway] status=RAIN - NO IRRIG mode=auto
+[20:19:19] [Scenario] inject {'rain': 0, 'soil': 20}
+[20:19:19] [Inject] applied {'rain': 0, 'soil': 20}
+[20:19:19] [Node1] soil=19.2% valve=0
+[20:19:19] [Node2] tank=75.9% pump=0 rain=0 alarm=0
+[20:19:19] [Gateway] -> Zone A valve OPEN
+[20:19:19] [Node1] command: valve -> 1
+[20:19:20] [Gateway] status=IRRIGATING mode=auto
+[20:19:20] [Gateway] -> Zone A valve OPEN
+[20:19:20] [Node1] command: valve -> 1
+[20:19:20] [Node1] soil=23.9% valve=1
+[20:19:20] [Node2] tank=76.2% pump=0 rain=0 alarm=0
+[20:19:20] [Gateway] -> Zone B pump ON
+[20:19:20] [Node2] command: pump -> 1
+[20:19:20] [Node1] soil=29.0% valve=1
+[20:19:20] [Node2] tank=74.1% pump=1 rain=0 alarm=0
+[20:19:20] [Gateway] status=IRRIGATING mode=auto
+[20:19:21] [Node1] soil=33.8% valve=1
+[20:19:21] [Node2] tank=71.7% pump=1 rain=0 alarm=0
+[20:19:21] [Gateway] status=IRRIGATING mode=auto
+[20:19:21] [Scenario] TC-C critically low reservoir -> lockout
+[20:19:21] [Scenario] inject {'tank': 8}
+[20:19:21] [Inject] applied {'tank': 8}
+[20:19:21] [Node1] soil=37.4% valve=1
+[20:19:21] [Node2] FAIL-SAFE: low water / sensor fault -> pump OFF
+[20:19:21] [Node2] tank=6.1% pump=0 rain=0 alarm=1
+[20:19:21] [Node1] command: valve -> 0
+[20:19:21] [Gateway] -> Zone A valve CLOSE
+[20:19:22] [Node2] tank=6.2% pump=0 rain=0 alarm=1
+[20:19:22] [Node1] soil=36.7% valve=0
+[20:19:22] [Gateway] status=LOW WATER ALARM mode=auto
+[20:19:22] [Node2] tank=6.4% pump=0 rain=0 alarm=1
+[20:19:22] [Node1] soil=35.6% valve=0
+[20:19:23] [Gateway] status=LOW WATER ALARM mode=auto
+[20:19:23] [Node1] soil=34.8% valve=0
+[20:19:23] [Node2] tank=6.7% pump=0 rain=0 alarm=1
+[20:19:23] [Scenario] inject {'tank': 60}
+[20:19:23] [Inject] applied {'tank': 60}
+[20:19:23] [Node1] soil=33.7% valve=0
+[20:19:23] [Node2] tank=60.1% pump=0 rain=0 alarm=0
+[20:19:23] [Gateway] -> Zone A valve OPEN
+[20:19:23] [Gateway] status=IRRIGATING mode=auto
+[20:19:23] [Node1] command: valve -> 1
+[20:19:24] [Gateway] -> Zone A valve OPEN
+[20:19:24] [Node1] command: valve -> 1
+[20:19:24] [Node1] soil=39.4% valve=1
+[20:19:24] [Node2] tank=60.3% pump=0 rain=0 alarm=0
+[20:19:24] [Node2] command: pump -> 1
+[20:19:24] [Gateway] -> Zone B pump ON
+[20:19:24] [Gateway] status=IRRIGATING mode=auto
+[20:19:24] [Gateway] -> Zone B pump ON
+[20:19:24] [Node2] command: pump -> 1
+[20:19:24] [Node2] tank=58.6% pump=1 rain=0 alarm=0
+[20:19:24] [Node1] soil=43.9% valve=1
+[20:19:25] [Scenario] TC-D ultrasonic fault -> fail-safe
+[20:19:25] [Scenario] inject {'tank_fault': 1}
+[20:19:25] [Inject] applied {'tank_fault': 1}
+[20:19:25] [Node2] FAIL-SAFE: low water / sensor fault -> pump OFF
+[20:19:25] [Node2] tank=None% pump=0 rain=0 alarm=1
+[20:19:25] [Node1] soil=49.4% valve=1
+[20:19:25] [Node1] command: valve -> 0
+[20:19:25] [Gateway] -> Zone A valve CLOSE
+[20:19:25] [Gateway] status=TANK SENSOR FLT mode=auto
+[20:19:25] [Node1] command: valve -> 0
+[20:19:25] [Gateway] -> Zone A valve CLOSE
+[20:19:25] [Node1] soil=48.5% valve=0
+[20:19:25] [Node2] tank=None% pump=0 rain=0 alarm=1
+[20:19:26] [Gateway] status=TANK SENSOR FLT mode=auto
+[20:19:26] [Node2] tank=None% pump=0 rain=0 alarm=1
+[20:19:26] [Node1] soil=47.3% valve=0
+[20:19:26] [Scenario] inject {'tank_fault': 0}
+[20:19:26] [Inject] applied {'tank_fault': 0}
+[20:19:26] [Node2] tank=57.8% pump=0 rain=0 alarm=0
+[20:19:26] [Node1] soil=46.7% valve=0
+[20:19:26] [Gateway] -> Zone A valve OPEN
+[20:19:26] [Gateway] status=IRRIGATING mode=auto
+[20:19:26] [Node1] command: valve -> 1
+[20:19:27] [Gateway] -> Zone A valve OPEN
+[20:19:27] [Node1] command: valve -> 1
+[20:19:27] [Node1] soil=52.3% valve=1
+[20:19:27] [Node2] tank=57.9% pump=0 rain=0 alarm=0
+[20:19:27] [Node2] command: pump -> 1
+[20:19:27] [Gateway] -> Zone B pump ON
+[20:19:27] [Gateway] status=IRRIGATING mode=auto
+[20:19:27] [Gateway] -> Zone B pump ON
+[20:19:27] [Node2] command: pump -> 1
+[20:19:27] [Node2] tank=56.1% pump=1 rain=0 alarm=0
+[20:19:27] [Node1] soil=57.6% valve=1
+[20:19:28] [Scenario] TC-E gateway dies -> dead-man timers close valve and pump
+[20:19:28] [Scenario] inject {'soil': 20}
+[20:19:28] [Inject] applied {'soil': 20}
+[20:19:28] [Node1] soil=23.7% valve=1
+[20:19:28] [Node2] tank=54.0% pump=1 rain=0 alarm=0
+[20:19:28] [Gateway] status=IRRIGATING mode=auto
+[20:19:28] [Node2] tank=51.6% pump=1 rain=0 alarm=0
+[20:19:28] [Node1] soil=28.8% valve=1
+[20:19:29] [Gateway] status=IRRIGATING mode=auto
+[20:19:29] [Node1] soil=33.3% valve=1
+[20:19:29] [Node2] tank=49.8% pump=1 rain=0 alarm=0
+[20:19:29] [Node2] tank=48.7% pump=1 rain=0 alarm=0
+[20:19:29] [Node1] soil=38.1% valve=1
+[20:19:29] [Gateway] status=IRRIGATING mode=auto
+[20:19:30] [Scenario] inject {'kill': 'gateway'}
+[20:19:30] [Inject] applied {'kill': 'gateway'}
+[20:19:30] [Node1] soil=43.7% valve=1
+[20:19:30] [Node2] tank=46.9% pump=1 rain=0 alarm=0
+[20:19:30] [Node2] tank=44.5% pump=1 rain=0 alarm=0
+[20:19:30] [Node1] soil=49.2% valve=1
+[20:19:31] [Node1] soil=52.9% valve=1
+[20:19:31] [Node2] tank=42.7% pump=1 rain=0 alarm=0
+[20:19:31] [Node2] tank=40.8% pump=1 rain=0 alarm=0
+[20:19:31] [Node1] soil=58.3% valve=1
+[20:19:32] [Node2] tank=38.4% pump=1 rain=0 alarm=0
+[20:19:32] [Node1] soil=62.3% valve=1
+[20:19:32] [Node2] FAIL-SAFE: gateway heartbeat lost -> pump OFF
+[20:19:32] [Node2] tank=36.1% pump=0 rain=0 alarm=0
+[20:19:32] [Node1] FAIL-SAFE: gateway heartbeat lost -> valve CLOSED
+[20:19:32] [Node1] soil=61.5% valve=0
+[20:19:33] [Node2] tank=36.3% pump=0 rain=0 alarm=0
+[20:19:33] [Node1] soil=60.6% valve=0
+[20:19:33] [Scenario] done
